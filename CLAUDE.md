@@ -140,3 +140,9 @@ manager.stop_agent(agent_id)
 | PTY Management | portable-pty |
 | Styling | Tailwind CSS 4 |
 | Layout | react-resizable-panels |
+
+## Project Management
+
+- Project tracked in vibe-kanban MCP (project: `agentic-ide`, id: `e8f629c4-c1bb-46ba-a60c-864690320d99`)
+- Implementation plan: `AGENT_ORCHESTRATOR_PHASE1_PLAN.md`
+- Use `mcp__vibe_kanban__list_tasks` to see current tickets
