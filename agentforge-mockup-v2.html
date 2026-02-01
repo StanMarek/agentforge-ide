@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgentForge v2 - With Git Integration</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg-primary: #0f0f14;
+      --bg-secondary: #1a1b26;
+      --bg-tertiary: #24283b;
+      --bg-hover: #2f3549;
+      --border-color: #3b4261;
+      --text-primary: #c0caf5;
+      --text-secondary: #a9b1d6;
+      --text-muted: #565f89;
+      --accent-blue: #7aa2f7;
+      --accent-green: #9ece6a;
+      --accent-yellow: #e0af68;
+      --accent-red: #f7768e;
+      --accent-purple: #bb9af7;
+      --accent-cyan: #7dcfff;
+      --accent-orange: #ff9e64;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .app-container {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* Title Bar */
+    .title-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 16px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .title-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .logo-icon {
+      width: 24px;
+      height: 24px;
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+    }
+
+    .window-controls {
+      display: flex;
+      gap: 8px;
+    }
+
+    .window-btn {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: none;
+    }
+
+    .window-btn.close { background: #ff5f57; }
+    .window-btn.minimize { background: #febc2e; }
+    .window-btn.maximize { background: #28c840; }
+
+    .title-bar-center {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      background: var(--bg-tertiary);
+      border-radius: 12px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-green);
+    }
+
+    /* Main Content */
+    .main-content {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* Left Sidebar - Agents */
+    .sidebar-left {
+      width: 240px;
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sidebar-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .sidebar-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 10px;
+    }
+
+    .new-agent-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      padding: 8px 12px;
+      background: var(--accent-blue);
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .agent-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+
+    .agent-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      margin-bottom: 4px;
+      transition: background 0.15s;
+    }
+
+    .agent-item:hover {
+      background: var(--bg-tertiary);
+    }
+
+    .agent-item.active {
+      background: var(--bg-tertiary);
+      border-left: 2px solid var(--accent-blue);
+    }
+
+    .agent-status {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .agent-status.running { background: var(--accent-green); box-shadow: 0 0 6px var(--accent-green); }
+    .agent-status.busy { background: var(--accent-blue); animation: pulse 1.5s infinite; }
+    .agent-status.stopped { background: var(--text-muted); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .agent-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .agent-name {
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .agent-branch {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--accent-purple);
+      margin-top: 2px;
+    }
+
+    .agent-branch svg {
+      width: 12px;
+      height: 12px;
+    }
+
+    /* Center - Terminal Grid */
+    .terminal-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .terminal-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 2px;
+      padding: 8px;
+      background: var(--bg-primary);
+    }
+
+    .terminal-panel {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-secondary);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+    }
+
+    .terminal-panel.focused {
+      border-color: var(--accent-blue);
+    }
+
+    .terminal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      background: var(--bg-tertiary);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .terminal-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .terminal-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .terminal-name {
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .terminal-branch-badge {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      background: var(--bg-secondary);
+      border-radius: 10px;
+      font-size: 10px;
+      color: var(--accent-purple);
+    }
+
+    .terminal-changes {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+    }
+
+    .change-badge {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .change-badge.modified {
+      background: rgba(224, 175, 104, 0.2);
+      color: var(--accent-yellow);
+    }
+
+    .change-badge.staged {
+      background: rgba(158, 206, 106, 0.2);
+      color: var(--accent-green);
+    }
+
+    .change-badge.untracked {
+      background: rgba(122, 162, 247, 0.2);
+      color: var(--accent-blue);
+    }
+
+    .terminal-controls {
+      display: flex;
+      gap: 4px;
+    }
+
+    .terminal-ctrl-btn {
+      width: 22px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: none;
+      border-radius: 4px;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 11px;
+    }
+
+    .terminal-ctrl-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .terminal-content {
+      flex: 1;
+      padding: 10px;
+      font-family: 'JetBrains Mono', 'Fira Code', monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      overflow: auto;
+      background: var(--bg-secondary);
+    }
+
+    .term-line { white-space: pre-wrap; }
+    .term-prompt { color: var(--accent-green); }
+    .term-thinking { color: var(--accent-purple); font-style: italic; }
+    .term-tool { color: var(--accent-cyan); }
+    .term-output { color: var(--text-secondary); }
+    .term-success { color: var(--accent-green); }
+    .term-cursor {
+      display: inline-block;
+      width: 7px;
+      height: 14px;
+      background: var(--accent-blue);
+      animation: blink 1s step-end infinite;
+    }
+
+    @keyframes blink { 50% { opacity: 0; } }
+
+    .progress-bar {
+      height: 2px;
+      background: var(--bg-tertiary);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent-blue), var(--accent-purple));
+      animation: progress 2s ease-in-out infinite;
+    }
+
+    @keyframes progress {
+      0% { width: 0%; margin-left: 0%; }
+      50% { width: 40%; margin-left: 30%; }
+      100% { width: 0%; margin-left: 100%; }
+    }
+
+    /* Right Sidebar - Git Panel */
+    .sidebar-right {
+      width: 320px;
+      background: var(--bg-secondary);
+      border-left: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .git-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .git-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .git-title h3 {
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .git-title h3 svg {
+      width: 16px;
+      height: 16px;
+      color: var(--accent-orange);
+    }
+
+    .git-refresh {
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: none;
+      border-radius: 6px;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .git-refresh:hover {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
+
+    .git-branch-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 8px 12px;
+      background: var(--bg-tertiary);
+      border-radius: 6px;
+    }
+
+    .branch-icon {
+      color: var(--accent-purple);
+    }
+
+    .branch-name {
+      font-weight: 500;
+      font-size: 13px;
+    }
+
+    .branch-sync {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .sync-ahead {
+      color: var(--accent-green);
+    }
+
+    .sync-behind {
+      color: var(--accent-yellow);
+    }
+
+    /* Git Tabs */
+    .git-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .git-tab {
+      flex: 1;
+      padding: 10px 12px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+    }
+
+    .git-tab:hover {
+      color: var(--text-primary);
+      background: var(--bg-tertiary);
+    }
+
+    .git-tab.active {
+      color: var(--accent-blue);
+      border-bottom-color: var(--accent-blue);
+    }
+
+    .git-tab-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      margin-left: 6px;
+      background: var(--bg-tertiary);
+      border-radius: 9px;
+      font-size: 10px;
+    }
+
+    .git-tab.active .git-tab-count {
+      background: var(--accent-blue);
+      color: white;
+    }
+
+    /* Changes Panel */
+    .git-content {
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    .change-section {
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .change-section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--bg-tertiary);
+      cursor: pointer;
+    }
+
+    .change-section-header:hover {
+      background: var(--bg-hover);
+    }
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .section-count {
+      padding: 2px 6px;
+      background: var(--bg-secondary);
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    .section-actions {
+      display: flex;
+      gap: 4px;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    .change-section-header:hover .section-actions {
+      opacity: 1;
+    }
+
+    .section-action-btn {
+      padding: 4px 8px;
+      background: var(--bg-secondary);
+      border: none;
+      border-radius: 4px;
+      color: var(--text-secondary);
+      font-size: 10px;
+      cursor: pointer;
+    }
+
+    .section-action-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .section-action-btn.stage {
+      color: var(--accent-green);
+    }
+
+    .section-action-btn.unstage {
+      color: var(--accent-yellow);
+    }
+
+    .section-action-btn.discard {
+      color: var(--accent-red);
+    }
+
+    /* File List */
+    .file-list {
+      padding: 4px 0;
+    }
+
+    .file-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px 6px 24px;
+      cursor: pointer;
+      transition: background 0.1s;
+    }
+
+    .file-item:hover {
+      background: var(--bg-tertiary);
+    }
+
+    .file-item.selected {
+      background: var(--bg-tertiary);
+      border-left: 2px solid var(--accent-blue);
+    }
+
+    .file-icon {
+      width: 16px;
+      height: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 600;
+      border-radius: 3px;
+    }
+
+    .file-icon.added { background: rgba(158, 206, 106, 0.2); color: var(--accent-green); }
+    .file-icon.modified { background: rgba(224, 175, 104, 0.2); color: var(--accent-yellow); }
+    .file-icon.deleted { background: rgba(247, 118, 142, 0.2); color: var(--accent-red); }
+    .file-icon.untracked { background: rgba(122, 162, 247, 0.2); color: var(--accent-blue); }
+    .file-icon.renamed { background: rgba(187, 154, 247, 0.2); color: var(--accent-purple); }
+
+    .file-name {
+      flex: 1;
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .file-path {
+      color: var(--text-muted);
+    }
+
+    .file-stats {
+      display: flex;
+      gap: 6px;
+      font-size: 10px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .stat-add { color: var(--accent-green); }
+    .stat-del { color: var(--accent-red); }
+
+    .file-actions {
+      display: flex;
+      gap: 2px;
+      opacity: 0;
+      transition: opacity 0.1s;
+    }
+
+    .file-item:hover .file-actions {
+      opacity: 1;
+    }
+
+    .file-action {
+      width: 22px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: none;
+      border-radius: 4px;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 11px;
+    }
+
+    .file-action:hover {
+      background: var(--bg-hover);
+    }
+
+    .file-action.stage:hover { color: var(--accent-green); }
+    .file-action.unstage:hover { color: var(--accent-yellow); }
+    .file-action.discard:hover { color: var(--accent-red); }
+
+    /* Diff Preview */
+    .diff-preview {
+      border-top: 1px solid var(--border-color);
+      background: var(--bg-primary);
+    }
+
+    .diff-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--bg-tertiary);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .diff-filename {
+      font-size: 12px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .diff-close {
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: none;
+      border-radius: 4px;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .diff-close:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .diff-content {
+      max-height: 200px;
+      overflow: auto;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .diff-line {
+      display: flex;
+      padding: 0 12px;
+    }
+
+    .diff-line-num {
+      width: 32px;
+      text-align: right;
+      padding-right: 8px;
+      color: var(--text-muted);
+      user-select: none;
+    }
+
+    .diff-line-content {
+      flex: 1;
+      white-space: pre;
+    }
+
+    .diff-line.add {
+      background: rgba(158, 206, 106, 0.1);
+    }
+
+    .diff-line.add .diff-line-content {
+      color: var(--accent-green);
+    }
+
+    .diff-line.del {
+      background: rgba(247, 118, 142, 0.1);
+    }
+
+    .diff-line.del .diff-line-content {
+      color: var(--accent-red);
+    }
+
+    .diff-line.hunk {
+      background: var(--bg-tertiary);
+      color: var(--accent-cyan);
+      padding: 4px 12px;
+    }
+
+    /* Commit Section */
+    .commit-section {
+      padding: 12px;
+      border-top: 1px solid var(--border-color);
+      background: var(--bg-tertiary);
+    }
+
+    .commit-input {
+      width: 100%;
+      padding: 8px 10px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-size: 12px;
+      resize: none;
+      outline: none;
+    }
+
+    .commit-input:focus {
+      border-color: var(--accent-blue);
+    }
+
+    .commit-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .commit-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .commit-btn {
+      flex: 1;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .commit-btn.primary {
+      background: var(--accent-green);
+      color: #1a1b26;
+    }
+
+    .commit-btn.primary:hover {
+      background: #8bc75e;
+    }
+
+    .commit-btn.primary:disabled {
+      background: var(--bg-hover);
+      color: var(--text-muted);
+      cursor: not-allowed;
+    }
+
+    .commit-btn.secondary {
+      background: var(--bg-secondary);
+      color: var(--text-secondary);
+    }
+
+    /* Keyboard Shortcuts Bar */
+    .shortcuts-bar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 6px 16px;
+      background: var(--bg-secondary);
+      border-top: 1px solid var(--border-color);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .shortcut {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .shortcut kbd {
+      padding: 2px 5px;
+      background: var(--bg-tertiary);
+      border-radius: 3px;
+      font-family: inherit;
+      font-size: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Title Bar -->
+    <div class="title-bar">
+      <div class="title-bar-left">
+        <div class="window-controls">
+          <button class="window-btn close"></button>
+          <button class="window-btn minimize"></button>
+          <button class="window-btn maximize"></button>
+        </div>
+        <div class="logo">
+          <div class="logo-icon">⚡</div>
+          <span>AgentForge</span>
+        </div>
+      </div>
+      <div class="title-bar-center">
+        <div class="status-badge">
+          <div class="status-dot"></div>
+          <span>4 agents · 3 branches</span>
+        </div>
+        <div class="status-badge">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 3v12"/>
+            <circle cx="18" cy="6" r="3"/>
+            <circle cx="6" cy="18" r="3"/>
+            <path d="M18 9a9 9 0 0 1-9 9"/>
+          </svg>
+          <span>myapp/main</span>
+        </div>
+      </div>
+      <div style="width: 100px;"></div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+      <!-- Left Sidebar - Agents -->
+      <div class="sidebar-left">
+        <div class="sidebar-header">
+          <div class="sidebar-title">Agents</div>
+          <button class="new-agent-btn">
+            <span>+</span> New Agent
+          </button>
+        </div>
+
+        <div class="agent-list">
+          <div class="agent-item active">
+            <div class="agent-status busy"></div>
+            <div class="agent-info">
+              <div class="agent-name">Frontend Refactor</div>
+              <div class="agent-branch">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+                </svg>
+                agent-frontend
+              </div>
+            </div>
+          </div>
+
+          <div class="agent-item">
+            <div class="agent-status running"></div>
+            <div class="agent-info">
+              <div class="agent-name">API Tests</div>
+              <div class="agent-branch">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+                </svg>
+                agent-tests
+              </div>
+            </div>
+          </div>
+
+          <div class="agent-item">
+            <div class="agent-status running"></div>
+            <div class="agent-info">
+              <div class="agent-name">Database Migration</div>
+              <div class="agent-branch">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+                </svg>
+                main
+              </div>
+            </div>
+          </div>
+
+          <div class="agent-item">
+            <div class="agent-status running"></div>
+            <div class="agent-info">
+              <div class="agent-name">Doc Generator</div>
+              <div class="agent-branch">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+                </svg>
+                agent-docs
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center - Terminal Grid -->
+      <div class="terminal-area">
+        <div class="terminal-grid">
+          <!-- Terminal 1 - Active -->
+          <div class="terminal-panel focused">
+            <div class="terminal-header">
+              <div class="terminal-title">
+                <div class="terminal-dot" style="background: var(--accent-blue);"></div>
+                <span class="terminal-name">Frontend Refactor</span>
+                <span class="terminal-branch-badge">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+                  </svg>
+                  agent-frontend
+                </span>
+              </div>
+              <div class="terminal-changes">
+                <span class="change-badge modified">M 3</span>
+                <span class="change-badge staged">S 1</span>
+              </div>
+              <div class="terminal-controls">
+                <button class="terminal-ctrl-btn">⊞</button>
+                <button class="terminal-ctrl-btn">✕</button>
+              </div>
+            </div>
+            <div class="progress-bar"><div class="progress-fill"></div></div>
+            <div class="terminal-content">
+              <div class="term-line"><span class="term-prompt">❯</span> Refactor UserProfile to use hooks</div>
+              <div class="term-line">&nbsp;</div>
+              <div class="term-line"><span class="term-thinking">● Analyzing component...</span></div>
+              <div class="term-line"><span class="term-tool">⚙ Edit</span> <span class="term-output">src/components/UserProfile.tsx</span></div>
+              <div class="term-line"><span class="term-tool">⚙ Edit</span> <span class="term-output">Converting to functional component</span></div>
+              <div class="term-line"><span class="term-cursor"></span></div>
+            </div>
+          </div>
+
+          <!-- Terminal 2 -->
+          <div class="terminal-panel">
+            <div class="terminal-header">
+              <div class="terminal-title">
+                <div class="terminal-dot" style="background: var(--accent-green);"></div>
+                <span class="terminal-name">API Tests</span>
+                <span class="terminal-branch-badge">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+                  </svg>
+                  agent-tests
+                </span>
+              </div>
+              <div class="terminal-changes">
+                <span class="change-badge staged">S 2</span>
+                <span class="change-badge untracked">? 1</span>
+              </div>
+              <div class="terminal-controls">
+                <button class="terminal-ctrl-btn">⊞</button>
+                <button class="terminal-ctrl-btn">✕</button>
+              </div>
+            </div>
+            <div class="terminal-content">
+              <div class="term-line"><span class="term-prompt">❯</span> Write tests for /api/users</div>
+              <div class="term-line">&nbsp;</div>
+              <div class="term-line"><span class="term-tool">⚙ Write</span> <span class="term-output">src/api/__tests__/users.test.ts</span></div>
+              <div class="term-line"><span class="term-success">✓ Created 8 test cases</span></div>
+              <div class="term-line"><span class="term-tool">⚙ Bash</span> <span class="term-output">npm test</span></div>
+              <div class="term-line"><span class="term-success">✓ All tests passed</span></div>
+              <div class="term-line">&nbsp;</div>
+              <div class="term-line"><span class="term-prompt">❯</span> <span class="term-cursor"></span></div>
+            </div>
+          </div>
+
+          <!-- Terminal 3 -->
+          <div class="terminal-panel">
+            <div class="terminal-header">
+              <div class="terminal-title">
+                <div class="terminal-dot" style="background: var(--accent-green);"></div>
+                <span class="terminal-name">Database Migration</span>
+                <span class="terminal-branch-badge">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+                  </svg>
+                  main
+                </span>
+              </div>
+              <div class="terminal-changes">
+                <span class="change-badge modified">M 1</span>
+              </div>
+              <div class="terminal-controls">
+                <button class="terminal-ctrl-btn">⊞</button>
+                <button class="terminal-ctrl-btn">✕</button>
+              </div>
+            </div>
+            <div class="terminal-content">
+              <div class="term-line"><span class="term-prompt">❯</span> Add user preferences table</div>
+              <div class="term-line">&nbsp;</div>
+              <div class="term-line"><span class="term-tool">⚙ Edit</span> <span class="term-output">prisma/schema.prisma</span></div>
+              <div class="term-line"><span class="term-tool">⚙ Bash</span> <span class="term-output">npx prisma migrate dev</span></div>
+              <div class="term-line"><span class="term-success">✓ Migration applied</span></div>
+              <div class="term-line">&nbsp;</div>
+              <div class="term-line"><span class="term-prompt">❯</span> <span class="term-cursor"></span></div>
+            </div>
+          </div>
+
+          <!-- Terminal 4 -->
+          <div class="terminal-panel">
+            <div class="terminal-header">
+              <div class="terminal-title">
+                <div class="terminal-dot" style="background: var(--accent-green);"></div>
+                <span class="terminal-name">Doc Generator</span>
+                <span class="terminal-branch-badge">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+                  </svg>
+                  agent-docs
+                </span>
+              </div>
+              <div class="terminal-changes">
+                <span class="change-badge staged">S 8</span>
+              </div>
+              <div class="terminal-controls">
+                <button class="terminal-ctrl-btn">⊞</button>
+                <button class="terminal-ctrl-btn">✕</button>
+              </div>
+            </div>
+            <div class="terminal-content">
+              <div class="term-line"><span class="term-prompt">❯</span> Generate JSDoc for utils/</div>
+              <div class="term-line">&nbsp;</div>
+              <div class="term-line"><span class="term-success">✓ formatters.ts</span> <span class="term-output">4 functions</span></div>
+              <div class="term-line"><span class="term-success">✓ validators.ts</span> <span class="term-output">6 functions</span></div>
+              <div class="term-line"><span class="term-success">✓ helpers.ts</span> <span class="term-output">3 functions</span></div>
+              <div class="term-line">&nbsp;</div>
+              <div class="term-line"><span class="term-success">✓ 27 functions documented</span></div>
+              <div class="term-line">&nbsp;</div>
+              <div class="term-line"><span class="term-prompt">❯</span> <span class="term-cursor"></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Sidebar - Git Panel -->
+      <div class="sidebar-right">
+        <div class="git-header">
+          <div class="git-title">
+            <h3>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+              </svg>
+              Source Control
+            </h3>
+            <button class="git-refresh">↻</button>
+          </div>
+          <div class="git-branch-info">
+            <span class="branch-icon">⎇</span>
+            <span class="branch-name">agent-frontend</span>
+            <div class="branch-sync">
+              <span class="sync-ahead">↑2</span>
+              <span class="sync-behind">↓0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="git-tabs">
+          <button class="git-tab active">Changes<span class="git-tab-count">7</span></button>
+          <button class="git-tab">History<span class="git-tab-count">24</span></button>
+          <button class="git-tab">Branches<span class="git-tab-count">5</span></button>
+        </div>
+
+        <div class="git-content">
+          <!-- Staged Changes -->
+          <div class="change-section">
+            <div class="change-section-header">
+              <div class="section-title" style="color: var(--accent-green);">
+                <span>▼</span> Staged Changes
+                <span class="section-count">3</span>
+              </div>
+              <div class="section-actions">
+                <button class="section-action-btn unstage">Unstage All</button>
+              </div>
+            </div>
+            <div class="file-list">
+              <div class="file-item">
+                <div class="file-icon added">A</div>
+                <div class="file-name">useUserProfile.ts <span class="file-path">src/hooks/</span></div>
+                <div class="file-stats">
+                  <span class="stat-add">+48</span>
+                </div>
+                <div class="file-actions">
+                  <button class="file-action unstage" title="Unstage">−</button>
+                </div>
+              </div>
+              <div class="file-item selected">
+                <div class="file-icon modified">M</div>
+                <div class="file-name">UserProfile.tsx <span class="file-path">src/components/</span></div>
+                <div class="file-stats">
+                  <span class="stat-add">+32</span>
+                  <span class="stat-del">−67</span>
+                </div>
+                <div class="file-actions">
+                  <button class="file-action unstage" title="Unstage">−</button>
+                </div>
+              </div>
+              <div class="file-item">
+                <div class="file-icon modified">M</div>
+                <div class="file-name">index.ts <span class="file-path">src/hooks/</span></div>
+                <div class="file-stats">
+                  <span class="stat-add">+1</span>
+                </div>
+                <div class="file-actions">
+                  <button class="file-action unstage" title="Unstage">−</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Modified (Unstaged) -->
+          <div class="change-section">
+            <div class="change-section-header">
+              <div class="section-title" style="color: var(--accent-yellow);">
+                <span>▼</span> Changes
+                <span class="section-count">3</span>
+              </div>
+              <div class="section-actions">
+                <button class="section-action-btn stage">Stage All</button>
+                <button class="section-action-btn discard">Discard All</button>
+              </div>
+            </div>
+            <div class="file-list">
+              <div class="file-item">
+                <div class="file-icon modified">M</div>
+                <div class="file-name">ProfileCard.tsx <span class="file-path">src/components/</span></div>
+                <div class="file-stats">
+                  <span class="stat-add">+12</span>
+                  <span class="stat-del">−8</span>
+                </div>
+                <div class="file-actions">
+                  <button class="file-action stage" title="Stage">+</button>
+                  <button class="file-action discard" title="Discard">✕</button>
+                </div>
+              </div>
+              <div class="file-item">
+                <div class="file-icon modified">M</div>
+                <div class="file-name">Avatar.tsx <span class="file-path">src/components/</span></div>
+                <div class="file-stats">
+                  <span class="stat-add">+5</span>
+                  <span class="stat-del">−3</span>
+                </div>
+                <div class="file-actions">
+                  <button class="file-action stage" title="Stage">+</button>
+                  <button class="file-action discard" title="Discard">✕</button>
+                </div>
+              </div>
+              <div class="file-item">
+                <div class="file-icon deleted">D</div>
+                <div class="file-name">ProfileClass.tsx <span class="file-path">src/components/</span></div>
+                <div class="file-stats">
+                  <span class="stat-del">−124</span>
+                </div>
+                <div class="file-actions">
+                  <button class="file-action stage" title="Stage">+</button>
+                  <button class="file-action discard" title="Discard">✕</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Untracked -->
+          <div class="change-section">
+            <div class="change-section-header">
+              <div class="section-title" style="color: var(--accent-blue);">
+                <span>▼</span> Untracked
+                <span class="section-count">1</span>
+              </div>
+              <div class="section-actions">
+                <button class="section-action-btn stage">Stage All</button>
+              </div>
+            </div>
+            <div class="file-list">
+              <div class="file-item">
+                <div class="file-icon untracked">?</div>
+                <div class="file-name">ProfileTypes.ts <span class="file-path">src/types/</span></div>
+                <div class="file-stats">
+                  <span class="stat-add">+23</span>
+                </div>
+                <div class="file-actions">
+                  <button class="file-action stage" title="Stage">+</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Diff Preview -->
+        <div class="diff-preview">
+          <div class="diff-header">
+            <div class="diff-filename">
+              <span class="file-icon modified" style="width: 14px; height: 14px; font-size: 9px;">M</span>
+              UserProfile.tsx
+            </div>
+            <button class="diff-close">✕</button>
+          </div>
+          <div class="diff-content">
+            <div class="diff-line hunk">@@ -15,12 +15,8 @@</div>
+            <div class="diff-line del"><span class="diff-line-num">15</span><span class="diff-line-content">-class UserProfile extends React.Component {</span></div>
+            <div class="diff-line del"><span class="diff-line-num">16</span><span class="diff-line-content">-  state = { user: null, loading: true };</span></div>
+            <div class="diff-line add"><span class="diff-line-num">15</span><span class="diff-line-content">+export function UserProfile() {</span></div>
+            <div class="diff-line add"><span class="diff-line-num">16</span><span class="diff-line-content">+  const { user, loading } = useUserProfile();</span></div>
+            <div class="diff-line"><span class="diff-line-num">17</span><span class="diff-line-content"> </span></div>
+            <div class="diff-line del"><span class="diff-line-num">18</span><span class="diff-line-content">-  componentDidMount() {</span></div>
+            <div class="diff-line del"><span class="diff-line-num">19</span><span class="diff-line-content">-    this.fetchUser();</span></div>
+            <div class="diff-line del"><span class="diff-line-num">20</span><span class="diff-line-content">-  }</span></div>
+            <div class="diff-line add"><span class="diff-line-num">18</span><span class="diff-line-content">+  if (loading) return &lt;Spinner /&gt;;</span></div>
+          </div>
+        </div>
+
+        <!-- Commit Section -->
+        <div class="commit-section">
+          <textarea class="commit-input" rows="2" placeholder="Commit message...">refactor: Convert UserProfile to functional component</textarea>
+          <div class="commit-actions">
+            <button class="commit-btn secondary">Amend</button>
+            <button class="commit-btn primary">Commit (3 files)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Keyboard Shortcuts Bar -->
+    <div class="shortcuts-bar">
+      <div class="shortcut"><kbd>⌘</kbd><kbd>N</kbd> New Agent</div>
+      <div class="shortcut"><kbd>⌘</kbd><kbd>G</kbd> Git Panel</div>
+      <div class="shortcut"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>G</kbd> Stage All</div>
+      <div class="shortcut"><kbd>⌘</kbd><kbd>↵</kbd> Commit</div>
+      <div class="shortcut"><kbd>⌘</kbd><kbd>K</kbd> Command Palette</div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgentForge - Git Components Design System</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg-primary: #0f0f14;
+      --bg-secondary: #1a1b26;
+      --bg-tertiary: #24283b;
+      --bg-hover: #2f3549;
+      --border-color: #3b4261;
+      --text-primary: #c0caf5;
+      --text-secondary: #a9b1d6;
+      --text-muted: #565f89;
+      --accent-blue: #7aa2f7;
+      --accent-green: #9ece6a;
+      --accent-yellow: #e0af68;
+      --accent-red: #f7768e;
+      --accent-purple: #bb9af7;
+      --accent-cyan: #7dcfff;
+      --accent-orange: #ff9e64;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #0a0a0f;
+      color: var(--text-primary);
+      padding: 40px;
+      min-height: 100vh;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 28px;
+      margin-bottom: 8px;
+      background: linear-gradient(135deg, var(--accent-orange), var(--accent-red));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: var(--text-muted);
+      margin-bottom: 48px;
+    }
+
+    .section {
+      margin-bottom: 60px;
+    }
+
+    .section-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 24px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .section-title svg {
+      width: 20px;
+      height: 20px;
+      color: var(--accent-orange);
+    }
+
+    .components-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+      gap: 24px;
+    }
+
+    .component-card {
+      background: var(--bg-secondary);
+      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      overflow: hidden;
+    }
+
+    .component-label {
+      padding: 12px 16px;
+      background: var(--bg-tertiary);
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .component-preview {
+      padding: 20px;
+    }
+
+    /* Branch Selectors */
+    .branch-selector {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--bg-tertiary);
+      border-radius: 8px;
+      cursor: pointer;
+      margin-bottom: 12px;
+      transition: all 0.15s;
+    }
+
+    .branch-selector:hover {
+      background: var(--bg-hover);
+    }
+
+    .branch-selector.active {
+      border: 1px solid var(--accent-purple);
+    }
+
+    .branch-icon {
+      color: var(--accent-purple);
+      font-size: 16px;
+    }
+
+    .branch-details {
+      flex: 1;
+    }
+
+    .branch-name {
+      font-weight: 500;
+      font-size: 14px;
+    }
+
+    .branch-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .branch-sync {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .sync-up { color: var(--accent-green); }
+    .sync-down { color: var(--accent-yellow); }
+    .sync-conflict { color: var(--accent-red); }
+
+    .branch-actions {
+      display: flex;
+      gap: 4px;
+    }
+
+    .branch-action {
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-secondary);
+      border: none;
+      border-radius: 6px;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .branch-action:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    /* File Status Indicators */
+    .file-status-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .file-status-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--bg-tertiary);
+      border-radius: 6px;
+    }
+
+    .status-icon {
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 4px;
+    }
+
+    .status-icon.added { background: rgba(158, 206, 106, 0.2); color: var(--accent-green); }
+    .status-icon.modified { background: rgba(224, 175, 104, 0.2); color: var(--accent-yellow); }
+    .status-icon.deleted { background: rgba(247, 118, 142, 0.2); color: var(--accent-red); }
+    .status-icon.renamed { background: rgba(187, 154, 247, 0.2); color: var(--accent-purple); }
+    .status-icon.copied { background: rgba(122, 162, 247, 0.2); color: var(--accent-blue); }
+    .status-icon.untracked { background: rgba(127, 207, 255, 0.2); color: var(--accent-cyan); }
+    .status-icon.conflict { background: rgba(247, 118, 142, 0.3); color: var(--accent-red); border: 1px solid var(--accent-red); }
+    .status-icon.ignored { background: rgba(86, 95, 137, 0.3); color: var(--text-muted); }
+
+    .status-info {
+      flex: 1;
+    }
+
+    .status-label {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .status-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Commit History */
+    .commit-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .commit-item {
+      display: flex;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border-color);
+      position: relative;
+    }
+
+    .commit-item:last-child {
+      border-bottom: none;
+    }
+
+    .commit-graph {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 20px;
+    }
+
+    .commit-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent-blue);
+      z-index: 1;
+    }
+
+    .commit-dot.head {
+      background: var(--accent-green);
+      box-shadow: 0 0 8px var(--accent-green);
+    }
+
+    .commit-dot.merge {
+      background: var(--accent-purple);
+    }
+
+    .commit-line {
+      width: 2px;
+      flex: 1;
+      background: var(--border-color);
+      margin: 4px 0;
+    }
+
+    .commit-details {
+      flex: 1;
+    }
+
+    .commit-message {
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+
+    .commit-meta {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .commit-hash {
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--accent-cyan);
+    }
+
+    .commit-author {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .commit-files {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px;
+      background: var(--bg-tertiary);
+      border-radius: 4px;
+    }
+
+    .commit-tags {
+      display: flex;
+      gap: 4px;
+      margin-top: 6px;
+    }
+
+    .commit-tag {
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    .commit-tag.branch {
+      background: rgba(187, 154, 247, 0.2);
+      color: var(--accent-purple);
+    }
+
+    .commit-tag.head {
+      background: rgba(158, 206, 106, 0.2);
+      color: var(--accent-green);
+    }
+
+    .commit-tag.remote {
+      background: rgba(122, 162, 247, 0.2);
+      color: var(--accent-blue);
+    }
+
+    /* Diff Viewer */
+    .diff-viewer {
+      background: var(--bg-primary);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .diff-header-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--bg-tertiary);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .diff-file-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .diff-file-name {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .diff-stats {
+      display: flex;
+      gap: 8px;
+      font-size: 12px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .diff-stat-add { color: var(--accent-green); }
+    .diff-stat-del { color: var(--accent-red); }
+
+    .diff-toolbar {
+      display: flex;
+      gap: 4px;
+    }
+
+    .diff-tool-btn {
+      padding: 4px 10px;
+      background: var(--bg-secondary);
+      border: none;
+      border-radius: 4px;
+      color: var(--text-secondary);
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .diff-tool-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .diff-tool-btn.active {
+      background: var(--accent-blue);
+      color: white;
+    }
+
+    .diff-body {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .diff-hunk-header {
+      padding: 6px 14px;
+      background: rgba(122, 162, 247, 0.1);
+      color: var(--accent-cyan);
+      font-size: 11px;
+    }
+
+    .diff-row {
+      display: flex;
+    }
+
+    .diff-gutter {
+      width: 80px;
+      display: flex;
+      flex-shrink: 0;
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+    }
+
+    .diff-line-num {
+      width: 40px;
+      padding: 0 8px;
+      text-align: right;
+      color: var(--text-muted);
+      user-select: none;
+    }
+
+    .diff-line-num.old { border-right: 1px solid var(--border-color); }
+
+    .diff-code {
+      flex: 1;
+      padding: 0 14px;
+      white-space: pre;
+      overflow-x: auto;
+    }
+
+    .diff-row.addition {
+      background: rgba(158, 206, 106, 0.1);
+    }
+
+    .diff-row.addition .diff-code {
+      color: var(--accent-green);
+    }
+
+    .diff-row.deletion {
+      background: rgba(247, 118, 142, 0.1);
+    }
+
+    .diff-row.deletion .diff-code {
+      color: var(--accent-red);
+    }
+
+    .diff-row.context {
+      background: var(--bg-primary);
+    }
+
+    /* Inline Changes */
+    .inline-change {
+      padding: 2px 4px;
+      border-radius: 3px;
+    }
+
+    .inline-add {
+      background: rgba(158, 206, 106, 0.3);
+    }
+
+    .inline-del {
+      background: rgba(247, 118, 142, 0.3);
+      text-decoration: line-through;
+    }
+
+    /* Stash Panel */
+    .stash-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .stash-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--bg-tertiary);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .stash-item:hover {
+      background: var(--bg-hover);
+    }
+
+    .stash-icon {
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(122, 162, 247, 0.2);
+      border-radius: 6px;
+      color: var(--accent-blue);
+      font-size: 14px;
+    }
+
+    .stash-details {
+      flex: 1;
+    }
+
+    .stash-name {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .stash-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .stash-actions {
+      display: flex;
+      gap: 4px;
+    }
+
+    .stash-action {
+      padding: 6px 10px;
+      background: var(--bg-secondary);
+      border: none;
+      border-radius: 4px;
+      color: var(--text-secondary);
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .stash-action:hover {
+      background: var(--bg-hover);
+    }
+
+    .stash-action.apply:hover { color: var(--accent-green); }
+    .stash-action.drop:hover { color: var(--accent-red); }
+
+    /* Conflict Resolution */
+    .conflict-file {
+      background: var(--bg-tertiary);
+      border-radius: 8px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+
+    .conflict-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: rgba(247, 118, 142, 0.1);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .conflict-file-name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .conflict-badge {
+      padding: 2px 8px;
+      background: var(--accent-red);
+      color: white;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    .conflict-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .conflict-action {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .conflict-action.ours {
+      background: rgba(122, 162, 247, 0.2);
+      color: var(--accent-blue);
+    }
+
+    .conflict-action.theirs {
+      background: rgba(158, 206, 106, 0.2);
+      color: var(--accent-green);
+    }
+
+    .conflict-action.both {
+      background: rgba(187, 154, 247, 0.2);
+      color: var(--accent-purple);
+    }
+
+    .conflict-preview {
+      padding: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      line-height: 1.6;
+    }
+
+    .conflict-marker {
+      color: var(--accent-red);
+      font-weight: 600;
+    }
+
+    .conflict-ours {
+      background: rgba(122, 162, 247, 0.1);
+      padding: 4px 8px;
+      margin: 4px 0;
+      border-left: 2px solid var(--accent-blue);
+    }
+
+    .conflict-theirs {
+      background: rgba(158, 206, 106, 0.1);
+      padding: 4px 8px;
+      margin: 4px 0;
+      border-left: 2px solid var(--accent-green);
+    }
+
+    /* Agent Worktree Status */
+    .worktree-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .worktree-card {
+      background: var(--bg-tertiary);
+      border-radius: 8px;
+      padding: 14px;
+      border: 1px solid var(--border-color);
+    }
+
+    .worktree-card.active {
+      border-color: var(--accent-blue);
+    }
+
+    .worktree-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .worktree-status {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .worktree-status.clean { background: var(--accent-green); }
+    .worktree-status.dirty { background: var(--accent-yellow); }
+    .worktree-status.conflict { background: var(--accent-red); }
+
+    .worktree-name {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .worktree-branch {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--accent-purple);
+      margin-bottom: 8px;
+    }
+
+    .worktree-stats {
+      display: flex;
+      gap: 12px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .worktree-stat {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .worktree-stat.staged { color: var(--accent-green); }
+    .worktree-stat.modified { color: var(--accent-yellow); }
+    .worktree-stat.untracked { color: var(--accent-blue); }
+
+    /* Quick Actions */
+    .quick-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .quick-action {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .quick-action:hover {
+      background: var(--bg-hover);
+      border-color: var(--text-muted);
+      color: var(--text-primary);
+    }
+
+    .quick-action svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    .quick-action.primary {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: white;
+    }
+
+    .quick-action.primary:hover {
+      background: #6a94e6;
+    }
+
+    .quick-action.danger:hover {
+      border-color: var(--accent-red);
+      color: var(--accent-red);
+    }
+  </style>
+</head>
+<body>
+  <h1>Git Integration Components</h1>
+  <p class="subtitle">Design system for AgentForge source control features</p>
+
+  <!-- Branch Management -->
+  <div class="section">
+    <h2 class="section-title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+      </svg>
+      Branch Management
+    </h2>
+    <div class="components-grid">
+      <div class="component-card">
+        <div class="component-label">Branch Selector</div>
+        <div class="component-preview">
+          <div class="branch-selector active">
+            <span class="branch-icon">⎇</span>
+            <div class="branch-details">
+              <div class="branch-name">agent-frontend</div>
+              <div class="branch-meta">Last commit 5 mins ago</div>
+            </div>
+            <div class="branch-sync">
+              <span class="sync-up">↑2</span>
+              <span class="sync-down">↓0</span>
+            </div>
+            <div class="branch-actions">
+              <button class="branch-action" title="Push">↑</button>
+              <button class="branch-action" title="Pull">↓</button>
+            </div>
+          </div>
+
+          <div class="branch-selector">
+            <span class="branch-icon">⎇</span>
+            <div class="branch-details">
+              <div class="branch-name">main</div>
+              <div class="branch-meta">Default branch</div>
+            </div>
+            <div class="branch-sync">
+              <span class="sync-up">↑0</span>
+              <span class="sync-down">↓3</span>
+            </div>
+          </div>
+
+          <div class="branch-selector">
+            <span class="branch-icon">⎇</span>
+            <div class="branch-details">
+              <div class="branch-name">feature/auth</div>
+              <div class="branch-meta">Behind main by 5 commits</div>
+            </div>
+            <div class="branch-sync">
+              <span class="sync-conflict">⚠ Conflicts</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="component-card">
+        <div class="component-label">Agent Worktree Status</div>
+        <div class="component-preview">
+          <div class="worktree-grid">
+            <div class="worktree-card active">
+              <div class="worktree-header">
+                <div class="worktree-status dirty"></div>
+                <div class="worktree-name">Frontend Refactor</div>
+              </div>
+              <div class="worktree-branch">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+                </svg>
+                agent-frontend
+              </div>
+              <div class="worktree-stats">
+                <span class="worktree-stat staged">●3 staged</span>
+                <span class="worktree-stat modified">●2 modified</span>
+              </div>
+            </div>
+
+            <div class="worktree-card">
+              <div class="worktree-header">
+                <div class="worktree-status clean"></div>
+                <div class="worktree-name">API Tests</div>
+              </div>
+              <div class="worktree-branch">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+                </svg>
+                agent-tests
+              </div>
+              <div class="worktree-stats">
+                <span class="worktree-stat staged">●2 staged</span>
+                <span class="worktree-stat untracked">●1 untracked</span>
+              </div>
+            </div>
+
+            <div class="worktree-card">
+              <div class="worktree-header">
+                <div class="worktree-status conflict"></div>
+                <div class="worktree-name">Database</div>
+              </div>
+              <div class="worktree-branch">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+                </svg>
+                main
+              </div>
+              <div class="worktree-stats">
+                <span class="worktree-stat" style="color: var(--accent-red);">⚠ 1 conflict</span>
+              </div>
+            </div>
+
+            <div class="worktree-card">
+              <div class="worktree-header">
+                <div class="worktree-status clean"></div>
+                <div class="worktree-name">Doc Generator</div>
+              </div>
+              <div class="worktree-branch">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+                </svg>
+                agent-docs
+              </div>
+              <div class="worktree-stats">
+                <span class="worktree-stat staged">●8 staged</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- File Status -->
+  <div class="section">
+    <h2 class="section-title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14,2 14,8 20,8"/>
+      </svg>
+      File Status Indicators
+    </h2>
+    <div class="components-grid">
+      <div class="component-card">
+        <div class="component-label">Status Types</div>
+        <div class="component-preview">
+          <div class="file-status-grid">
+            <div class="file-status-item">
+              <div class="status-icon added">A</div>
+              <div class="status-info">
+                <div class="status-label">Added</div>
+                <div class="status-desc">New file in staging</div>
+              </div>
+            </div>
+            <div class="file-status-item">
+              <div class="status-icon modified">M</div>
+              <div class="status-info">
+                <div class="status-label">Modified</div>
+                <div class="status-desc">Changed since last commit</div>
+              </div>
+            </div>
+            <div class="file-status-item">
+              <div class="status-icon deleted">D</div>
+              <div class="status-info">
+                <div class="status-label">Deleted</div>
+                <div class="status-desc">Removed from repo</div>
+              </div>
+            </div>
+            <div class="file-status-item">
+              <div class="status-icon renamed">R</div>
+              <div class="status-info">
+                <div class="status-label">Renamed</div>
+                <div class="status-desc">File path changed</div>
+              </div>
+            </div>
+            <div class="file-status-item">
+              <div class="status-icon untracked">?</div>
+              <div class="status-info">
+                <div class="status-label">Untracked</div>
+                <div class="status-desc">New, not staged</div>
+              </div>
+            </div>
+            <div class="file-status-item">
+              <div class="status-icon conflict">!</div>
+              <div class="status-info">
+                <div class="status-label">Conflict</div>
+                <div class="status-desc">Merge conflict</div>
+              </div>
+            </div>
+            <div class="file-status-item">
+              <div class="status-icon copied">C</div>
+              <div class="status-info">
+                <div class="status-label">Copied</div>
+                <div class="status-desc">Duplicate of another</div>
+              </div>
+            </div>
+            <div class="file-status-item">
+              <div class="status-icon ignored">I</div>
+              <div class="status-info">
+                <div class="status-label">Ignored</div>
+                <div class="status-desc">In .gitignore</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="component-card">
+        <div class="component-label">Quick Actions</div>
+        <div class="component-preview">
+          <div class="quick-actions">
+            <button class="quick-action primary">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20,6 9,17 4,12"/></svg>
+              Commit
+            </button>
+            <button class="quick-action">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Stage All
+            </button>
+            <button class="quick-action">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+              Sync
+            </button>
+            <button class="quick-action">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+              New Branch
+            </button>
+            <button class="quick-action">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+              Stash
+            </button>
+            <button class="quick-action danger">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              Discard All
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Diff Viewer -->
+  <div class="section">
+    <h2 class="section-title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+      </svg>
+      Diff Viewer
+    </h2>
+    <div class="components-grid">
+      <div class="component-card" style="grid-column: span 2;">
+        <div class="component-label">Unified Diff View</div>
+        <div class="component-preview">
+          <div class="diff-viewer">
+            <div class="diff-header-bar">
+              <div class="diff-file-info">
+                <div class="status-icon modified" style="width: 20px; height: 20px; font-size: 10px;">M</div>
+                <span class="diff-file-name">src/components/UserProfile.tsx</span>
+                <div class="diff-stats">
+                  <span class="diff-stat-add">+32</span>
+                  <span class="diff-stat-del">−67</span>
+                </div>
+              </div>
+              <div class="diff-toolbar">
+                <button class="diff-tool-btn active">Unified</button>
+                <button class="diff-tool-btn">Split</button>
+                <button class="diff-tool-btn">Inline</button>
+              </div>
+            </div>
+            <div class="diff-body">
+              <div class="diff-hunk-header">@@ -15,12 +15,8 @@ import React from 'react';</div>
+              <div class="diff-row deletion">
+                <div class="diff-gutter">
+                  <span class="diff-line-num old">15</span>
+                  <span class="diff-line-num"></span>
+                </div>
+                <div class="diff-code">-class UserProfile extends React.Component {</div>
+              </div>
+              <div class="diff-row deletion">
+                <div class="diff-gutter">
+                  <span class="diff-line-num old">16</span>
+                  <span class="diff-line-num"></span>
+                </div>
+                <div class="diff-code">-  state = { user: null, loading: true };</div>
+              </div>
+              <div class="diff-row addition">
+                <div class="diff-gutter">
+                  <span class="diff-line-num old"></span>
+                  <span class="diff-line-num">15</span>
+                </div>
+                <div class="diff-code">+export function UserProfile() {</div>
+              </div>
+              <div class="diff-row addition">
+                <div class="diff-gutter">
+                  <span class="diff-line-num old"></span>
+                  <span class="diff-line-num">16</span>
+                </div>
+                <div class="diff-code">+  const { user, loading } = useUserProfile();</div>
+              </div>
+              <div class="diff-row context">
+                <div class="diff-gutter">
+                  <span class="diff-line-num old">17</span>
+                  <span class="diff-line-num">17</span>
+                </div>
+                <div class="diff-code"> </div>
+              </div>
+              <div class="diff-row deletion">
+                <div class="diff-gutter">
+                  <span class="diff-line-num old">18</span>
+                  <span class="diff-line-num"></span>
+                </div>
+                <div class="diff-code">-  componentDidMount() {</div>
+              </div>
+              <div class="diff-row deletion">
+                <div class="diff-gutter">
+                  <span class="diff-line-num old">19</span>
+                  <span class="diff-line-num"></span>
+                </div>
+                <div class="diff-code">-    this.fetchUser();</div>
+              </div>
+              <div class="diff-row deletion">
+                <div class="diff-gutter">
+                  <span class="diff-line-num old">20</span>
+                  <span class="diff-line-num"></span>
+                </div>
+                <div class="diff-code">-  }</div>
+              </div>
+              <div class="diff-row addition">
+                <div class="diff-gutter">
+                  <span class="diff-line-num old"></span>
+                  <span class="diff-line-num">18</span>
+                </div>
+                <div class="diff-code">+  if (loading) return &lt;Spinner /&gt;;</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Commit History -->
+  <div class="section">
+    <h2 class="section-title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/>
+      </svg>
+      Commit History
+    </h2>
+    <div class="components-grid">
+      <div class="component-card" style="grid-column: span 2;">
+        <div class="component-label">Timeline View</div>
+        <div class="component-preview">
+          <div class="commit-list">
+            <div class="commit-item">
+              <div class="commit-graph">
+                <div class="commit-dot head"></div>
+                <div class="commit-line"></div>
+              </div>
+              <div class="commit-details">
+                <div class="commit-message">refactor: Convert UserProfile to functional component</div>
+                <div class="commit-meta">
+                  <span class="commit-hash">a1b2c3d</span>
+                  <span class="commit-author">👤 You</span>
+                  <span>5 minutes ago</span>
+                  <span class="commit-files">📄 3 files</span>
+                </div>
+                <div class="commit-tags">
+                  <span class="commit-tag head">HEAD</span>
+                  <span class="commit-tag branch">agent-frontend</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="commit-item">
+              <div class="commit-graph">
+                <div class="commit-dot"></div>
+                <div class="commit-line"></div>
+              </div>
+              <div class="commit-details">
+                <div class="commit-message">feat: Add useUserProfile hook for data fetching</div>
+                <div class="commit-meta">
+                  <span class="commit-hash">e5f6g7h</span>
+                  <span class="commit-author">👤 You</span>
+                  <span>12 minutes ago</span>
+                  <span class="commit-files">📄 2 files</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="commit-item">
+              <div class="commit-graph">
+                <div class="commit-dot merge"></div>
+                <div class="commit-line"></div>
+              </div>
+              <div class="commit-details">
+                <div class="commit-message">Merge branch 'main' into agent-frontend</div>
+                <div class="commit-meta">
+                  <span class="commit-hash">i9j0k1l</span>
+                  <span class="commit-author">👤 You</span>
+                  <span>1 hour ago</span>
+                  <span class="commit-files">📄 0 files</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="commit-item">
+              <div class="commit-graph">
+                <div class="commit-dot"></div>
+              </div>
+              <div class="commit-details">
+                <div class="commit-message">chore: Update dependencies to latest versions</div>
+                <div class="commit-meta">
+                  <span class="commit-hash">m2n3o4p</span>
+                  <span class="commit-author">👤 Alice</span>
+                  <span>2 hours ago</span>
+                  <span class="commit-files">📄 1 file</span>
+                </div>
+                <div class="commit-tags">
+                  <span class="commit-tag branch">main</span>
+                  <span class="commit-tag remote">origin/main</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Conflict Resolution -->
+  <div class="section">
+    <h2 class="section-title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+        <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+      </svg>
+      Conflict Resolution
+    </h2>
+    <div class="components-grid">
+      <div class="component-card" style="grid-column: span 2;">
+        <div class="component-label">Merge Conflict UI</div>
+        <div class="component-preview">
+          <div class="conflict-file">
+            <div class="conflict-header">
+              <div class="conflict-file-name">
+                <div class="status-icon conflict">!</div>
+                src/config/database.ts
+                <span class="conflict-badge">CONFLICT</span>
+              </div>
+              <div class="conflict-actions">
+                <button class="conflict-action ours">Accept Ours</button>
+                <button class="conflict-action theirs">Accept Theirs</button>
+                <button class="conflict-action both">Accept Both</button>
+              </div>
+            </div>
+            <div class="conflict-preview">
+              <div class="conflict-marker"><<<<<<< HEAD (Current Change)</div>
+              <div class="conflict-ours">export const DB_HOST = 'localhost';</div>
+              <div class="conflict-marker">=======</div>
+              <div class="conflict-theirs">export const DB_HOST = process.env.DB_HOST || 'localhost';</div>
+              <div class="conflict-marker">>>>>>>> main (Incoming Change)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stash -->
+  <div class="section">
+    <h2 class="section-title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>
+      </svg>
+      Stash Management
+    </h2>
+    <div class="components-grid">
+      <div class="component-card">
+        <div class="component-label">Stash List</div>
+        <div class="component-preview">
+          <div class="stash-list">
+            <div class="stash-item">
+              <div class="stash-icon">📦</div>
+              <div class="stash-details">
+                <div class="stash-name">stash@{0}: WIP on agent-frontend</div>
+                <div class="stash-meta">3 files · 2 hours ago</div>
+              </div>
+              <div class="stash-actions">
+                <button class="stash-action apply">Apply</button>
+                <button class="stash-action drop">Drop</button>
+              </div>
+            </div>
+            <div class="stash-item">
+              <div class="stash-icon">📦</div>
+              <div class="stash-details">
+                <div class="stash-name">stash@{1}: Experimental auth changes</div>
+                <div class="stash-meta">5 files · 1 day ago</div>
+              </div>
+              <div class="stash-actions">
+                <button class="stash-action apply">Apply</button>
+                <button class="stash-action drop">Drop</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

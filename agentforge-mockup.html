@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgentForge - Multi-Agent IDE Mockup</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg-primary: #0f0f14;
+      --bg-secondary: #1a1b26;
+      --bg-tertiary: #24283b;
+      --bg-hover: #2f3549;
+      --border-color: #3b4261;
+      --text-primary: #c0caf5;
+      --text-secondary: #a9b1d6;
+      --text-muted: #565f89;
+      --accent-blue: #7aa2f7;
+      --accent-green: #9ece6a;
+      --accent-yellow: #e0af68;
+      --accent-red: #f7768e;
+      --accent-purple: #bb9af7;
+      --accent-cyan: #7dcfff;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Main Layout */
+    .app-container {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* Title Bar */
+    .title-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 16px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+      -webkit-app-region: drag;
+    }
+
+    .title-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .logo-icon {
+      width: 24px;
+      height: 24px;
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+    }
+
+    .window-controls {
+      display: flex;
+      gap: 8px;
+      -webkit-app-region: no-drag;
+    }
+
+    .window-btn {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+    }
+
+    .window-btn.close { background: #ff5f57; }
+    .window-btn.minimize { background: #febc2e; }
+    .window-btn.maximize { background: #28c840; }
+
+    .title-bar-center {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      background: var(--bg-tertiary);
+      border-radius: 12px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-green);
+    }
+
+    .status-dot.warning { background: var(--accent-yellow); }
+
+    /* Main Content */
+    .main-content {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 280px;
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sidebar-header {
+      padding: 16px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .sidebar-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 12px;
+    }
+
+    .new-agent-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 10px 16px;
+      background: var(--accent-blue);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .new-agent-btn:hover {
+      background: #6a94e6;
+      transform: translateY(-1px);
+    }
+
+    /* Agent List */
+    .agent-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+
+    .agent-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s;
+      margin-bottom: 4px;
+    }
+
+    .agent-item:hover {
+      background: var(--bg-tertiary);
+    }
+
+    .agent-item.active {
+      background: var(--bg-tertiary);
+      border: 1px solid var(--accent-blue);
+    }
+
+    .agent-status-indicator {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .agent-status-indicator.running {
+      background: var(--accent-green);
+      box-shadow: 0 0 8px var(--accent-green);
+    }
+
+    .agent-status-indicator.busy {
+      background: var(--accent-blue);
+      animation: pulse 1.5s infinite;
+    }
+
+    .agent-status-indicator.idle {
+      background: var(--text-muted);
+    }
+
+    .agent-status-indicator.error {
+      background: var(--accent-red);
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .agent-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .agent-name {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .agent-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .agent-model {
+      padding: 2px 6px;
+      background: var(--bg-hover);
+      border-radius: 4px;
+      font-size: 10px;
+      text-transform: uppercase;
+    }
+
+    .agent-actions {
+      display: flex;
+      gap: 4px;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    .agent-item:hover .agent-actions {
+      opacity: 1;
+    }
+
+    .agent-action-btn {
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-hover);
+      border: none;
+      border-radius: 6px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .agent-action-btn:hover {
+      background: var(--accent-red);
+      color: white;
+    }
+
+    /* Sidebar Footer */
+    .sidebar-footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .usage-info {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .usage-value {
+      color: var(--accent-cyan);
+      font-weight: 500;
+    }
+
+    /* Terminal Grid */
+    .terminal-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 2px;
+      padding: 2px;
+      background: var(--bg-primary);
+    }
+
+    .terminal-panel {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-secondary);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+      transition: border-color 0.15s;
+    }
+
+    .terminal-panel.focused {
+      border-color: var(--accent-blue);
+    }
+
+    .terminal-panel.full-width {
+      grid-column: span 2;
+    }
+
+    .terminal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--bg-tertiary);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .terminal-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .terminal-title-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .terminal-title-text {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .terminal-title-status {
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 2px 8px;
+      background: var(--bg-secondary);
+      border-radius: 10px;
+    }
+
+    .terminal-controls {
+      display: flex;
+      gap: 4px;
+    }
+
+    .terminal-ctrl-btn {
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: none;
+      border-radius: 4px;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .terminal-ctrl-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    /* Terminal Content */
+    .terminal-content {
+      flex: 1;
+      padding: 12px;
+      font-family: 'JetBrains Mono', 'Fira Code', 'SF Mono', monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      overflow: auto;
+      background: var(--bg-secondary);
+    }
+
+    .terminal-line {
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .terminal-prompt {
+      color: var(--accent-green);
+    }
+
+    .terminal-command {
+      color: var(--text-primary);
+    }
+
+    .terminal-output {
+      color: var(--text-secondary);
+    }
+
+    .terminal-thinking {
+      color: var(--accent-purple);
+      font-style: italic;
+    }
+
+    .terminal-tool {
+      color: var(--accent-cyan);
+    }
+
+    .terminal-error {
+      color: var(--accent-red);
+    }
+
+    .terminal-success {
+      color: var(--accent-green);
+    }
+
+    .terminal-cursor {
+      display: inline-block;
+      width: 8px;
+      height: 16px;
+      background: var(--accent-blue);
+      animation: blink 1s step-end infinite;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+
+    /* Progress indicator */
+    .progress-bar {
+      height: 2px;
+      background: var(--bg-tertiary);
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent-blue), var(--accent-purple));
+      animation: progress 2s ease-in-out infinite;
+    }
+
+    @keyframes progress {
+      0% { width: 0%; margin-left: 0%; }
+      50% { width: 40%; margin-left: 30%; }
+      100% { width: 0%; margin-left: 100%; }
+    }
+
+    /* Empty State */
+    .empty-terminal {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: var(--text-muted);
+    }
+
+    .empty-terminal-icon {
+      font-size: 48px;
+      margin-bottom: 16px;
+      opacity: 0.5;
+    }
+
+    .empty-terminal-text {
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+
+    .empty-terminal-hint {
+      font-size: 12px;
+      opacity: 0.7;
+    }
+
+    /* Tooltip */
+    .tooltip {
+      position: absolute;
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      pointer-events: none;
+      z-index: 1000;
+    }
+
+    /* Keyboard shortcuts hint */
+    .shortcuts-bar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 6px 16px;
+      background: var(--bg-secondary);
+      border-top: 1px solid var(--border-color);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .shortcut {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .shortcut kbd {
+      padding: 2px 6px;
+      background: var(--bg-tertiary);
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 11px;
+    }
+
+    /* New Agent Modal Overlay */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+
+    .modal {
+      background: var(--bg-secondary);
+      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      width: 400px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    }
+
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .modal-body {
+      padding: 20px;
+    }
+
+    .form-group {
+      margin-bottom: 16px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+
+    .form-input {
+      width: 100%;
+      padding: 10px 12px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .form-input:focus {
+      border-color: var(--accent-blue);
+    }
+
+    .form-select {
+      width: 100%;
+      padding: 10px 12px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-size: 14px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .modal-footer {
+      padding: 16px 20px;
+      border-top: 1px solid var(--border-color);
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      border: none;
+    }
+
+    .btn-secondary {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-hover);
+    }
+
+    .btn-primary {
+      background: var(--accent-blue);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: #6a94e6;
+    }
+
+    /* Responsive */
+    @media (max-width: 1200px) {
+      .terminal-grid {
+        grid-template-columns: 1fr;
+        grid-template-rows: repeat(4, 1fr);
+      }
+
+      .terminal-panel.full-width {
+        grid-column: span 1;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Title Bar -->
+    <div class="title-bar">
+      <div class="title-bar-left">
+        <div class="window-controls">
+          <button class="window-btn close"></button>
+          <button class="window-btn minimize"></button>
+          <button class="window-btn maximize"></button>
+        </div>
+        <div class="logo">
+          <div class="logo-icon">⚡</div>
+          <span>AgentForge</span>
+        </div>
+      </div>
+      <div class="title-bar-center">
+        <div class="status-badge">
+          <div class="status-dot"></div>
+          <span>4 agents running</span>
+        </div>
+        <div class="status-badge">
+          <div class="status-dot warning"></div>
+          <span>~$2.34 this session</span>
+        </div>
+      </div>
+      <div style="width: 100px;"></div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+      <!-- Sidebar -->
+      <div class="sidebar">
+        <div class="sidebar-header">
+          <div class="sidebar-title">Agents</div>
+          <button class="new-agent-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            New Agent
+          </button>
+        </div>
+
+        <div class="agent-list">
+          <!-- Agent 1 - Active/Busy -->
+          <div class="agent-item active">
+            <div class="agent-status-indicator busy"></div>
+            <div class="agent-info">
+              <div class="agent-name">Frontend Refactor</div>
+              <div class="agent-meta">
+                <span class="agent-model">Sonnet</span>
+                <span>Working...</span>
+              </div>
+            </div>
+            <div class="agent-actions">
+              <button class="agent-action-btn" title="Stop">■</button>
+            </div>
+          </div>
+
+          <!-- Agent 2 - Running -->
+          <div class="agent-item">
+            <div class="agent-status-indicator running"></div>
+            <div class="agent-info">
+              <div class="agent-name">API Tests</div>
+              <div class="agent-meta">
+                <span class="agent-model">Sonnet</span>
+                <span>Ready</span>
+              </div>
+            </div>
+            <div class="agent-actions">
+              <button class="agent-action-btn" title="Stop">■</button>
+            </div>
+          </div>
+
+          <!-- Agent 3 - Running -->
+          <div class="agent-item">
+            <div class="agent-status-indicator running"></div>
+            <div class="agent-info">
+              <div class="agent-name">Database Migration</div>
+              <div class="agent-meta">
+                <span class="agent-model">Opus</span>
+                <span>Ready</span>
+              </div>
+            </div>
+            <div class="agent-actions">
+              <button class="agent-action-btn" title="Stop">■</button>
+            </div>
+          </div>
+
+          <!-- Agent 4 - Running -->
+          <div class="agent-item">
+            <div class="agent-status-indicator running"></div>
+            <div class="agent-info">
+              <div class="agent-name">Doc Generator</div>
+              <div class="agent-meta">
+                <span class="agent-model">Haiku</span>
+                <span>Ready</span>
+              </div>
+            </div>
+            <div class="agent-actions">
+              <button class="agent-action-btn" title="Stop">■</button>
+            </div>
+          </div>
+
+          <!-- Agent 5 - Idle -->
+          <div class="agent-item">
+            <div class="agent-status-indicator idle"></div>
+            <div class="agent-info">
+              <div class="agent-name">Code Review</div>
+              <div class="agent-meta">
+                <span class="agent-model">Sonnet</span>
+                <span>Stopped</span>
+              </div>
+            </div>
+            <div class="agent-actions">
+              <button class="agent-action-btn" title="Start">▶</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="usage-info">
+            Tokens: <span class="usage-value">847K</span>
+          </div>
+          <div class="usage-info">
+            Memory: <span class="usage-value">142 MB</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Terminal Grid -->
+      <div class="terminal-grid">
+        <!-- Terminal 1 - Active/Working -->
+        <div class="terminal-panel focused">
+          <div class="terminal-header">
+            <div class="terminal-title">
+              <div class="terminal-title-dot" style="background: var(--accent-blue);"></div>
+              <span class="terminal-title-text">Frontend Refactor</span>
+              <span class="terminal-title-status">⚡ Working</span>
+            </div>
+            <div class="terminal-controls">
+              <button class="terminal-ctrl-btn" title="Split">⊞</button>
+              <button class="terminal-ctrl-btn" title="Maximize">⬜</button>
+              <button class="terminal-ctrl-btn" title="Close">✕</button>
+            </div>
+          </div>
+          <div class="progress-bar">
+            <div class="progress-bar-fill"></div>
+          </div>
+          <div class="terminal-content">
+            <div class="terminal-line"><span class="terminal-prompt">❯</span> <span class="terminal-command">Refactor the UserProfile component to use React hooks instead of class components</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-thinking">● Analyzing UserProfile.tsx...</span></div>
+            <div class="terminal-line"><span class="terminal-thinking">● Found class component with 3 lifecycle methods</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-tool">⚙ Read</span> <span class="terminal-output">src/components/UserProfile.tsx</span></div>
+            <div class="terminal-line"><span class="terminal-tool">⚙ Edit</span> <span class="terminal-output">Converting componentDidMount → useEffect</span></div>
+            <div class="terminal-line"><span class="terminal-tool">⚙ Edit</span> <span class="terminal-output">Converting state → useState hooks</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-thinking">● Refactoring component...</span></div>
+            <div class="terminal-line"><span class="terminal-cursor"></span></div>
+          </div>
+        </div>
+
+        <!-- Terminal 2 - Ready -->
+        <div class="terminal-panel">
+          <div class="terminal-header">
+            <div class="terminal-title">
+              <div class="terminal-title-dot" style="background: var(--accent-green);"></div>
+              <span class="terminal-title-text">API Tests</span>
+              <span class="terminal-title-status">● Ready</span>
+            </div>
+            <div class="terminal-controls">
+              <button class="terminal-ctrl-btn" title="Split">⊞</button>
+              <button class="terminal-ctrl-btn" title="Maximize">⬜</button>
+              <button class="terminal-ctrl-btn" title="Close">✕</button>
+            </div>
+          </div>
+          <div class="terminal-content">
+            <div class="terminal-line"><span class="terminal-prompt">❯</span> <span class="terminal-command">Write integration tests for the /api/users endpoints</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-tool">⚙ Read</span> <span class="terminal-output">src/api/users/route.ts</span></div>
+            <div class="terminal-line"><span class="terminal-tool">⚙ Glob</span> <span class="terminal-output">**/*.test.ts (found 12 files)</span></div>
+            <div class="terminal-line"><span class="terminal-tool">⚙ Write</span> <span class="terminal-output">src/api/users/__tests__/users.test.ts</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-success">✓ Created 8 test cases for GET /api/users</span></div>
+            <div class="terminal-line"><span class="terminal-success">✓ Created 5 test cases for POST /api/users</span></div>
+            <div class="terminal-line"><span class="terminal-success">✓ Created 4 test cases for PUT /api/users/:id</span></div>
+            <div class="terminal-line"><span class="terminal-success">✓ Created 3 test cases for DELETE /api/users/:id</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-tool">⚙ Bash</span> <span class="terminal-output">npm test -- --testPathPattern=users</span></div>
+            <div class="terminal-line"><span class="terminal-success">✓ All 20 tests passed</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-prompt">❯</span> <span class="terminal-cursor"></span></div>
+          </div>
+        </div>
+
+        <!-- Terminal 3 - Running -->
+        <div class="terminal-panel">
+          <div class="terminal-header">
+            <div class="terminal-title">
+              <div class="terminal-title-dot" style="background: var(--accent-green);"></div>
+              <span class="terminal-title-text">Database Migration</span>
+              <span class="terminal-title-status">● Ready</span>
+            </div>
+            <div class="terminal-controls">
+              <button class="terminal-ctrl-btn" title="Split">⊞</button>
+              <button class="terminal-ctrl-btn" title="Maximize">⬜</button>
+              <button class="terminal-ctrl-btn" title="Close">✕</button>
+            </div>
+          </div>
+          <div class="terminal-content">
+            <div class="terminal-line"><span class="terminal-prompt">❯</span> <span class="terminal-command">Create a migration to add user preferences table with proper indexes</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-thinking">● Planning migration schema...</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-tool">⚙ Read</span> <span class="terminal-output">prisma/schema.prisma</span></div>
+            <div class="terminal-line"><span class="terminal-tool">⚙ Edit</span> <span class="terminal-output">Added UserPreferences model</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-output">model UserPreferences {</span></div>
+            <div class="terminal-line"><span class="terminal-output">  id        String   @id @default(cuid())</span></div>
+            <div class="terminal-line"><span class="terminal-output">  userId    String   @unique</span></div>
+            <div class="terminal-line"><span class="terminal-output">  theme     String   @default("system")</span></div>
+            <div class="terminal-line"><span class="terminal-output">  ...</span></div>
+            <div class="terminal-line"><span class="terminal-output">}</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-tool">⚙ Bash</span> <span class="terminal-output">npx prisma migrate dev --name add_user_preferences</span></div>
+            <div class="terminal-line"><span class="terminal-success">✓ Migration applied successfully</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-prompt">❯</span> <span class="terminal-cursor"></span></div>
+          </div>
+        </div>
+
+        <!-- Terminal 4 - Haiku -->
+        <div class="terminal-panel">
+          <div class="terminal-header">
+            <div class="terminal-title">
+              <div class="terminal-title-dot" style="background: var(--accent-green);"></div>
+              <span class="terminal-title-text">Doc Generator</span>
+              <span class="terminal-title-status">● Ready</span>
+            </div>
+            <div class="terminal-controls">
+              <button class="terminal-ctrl-btn" title="Split">⊞</button>
+              <button class="terminal-ctrl-btn" title="Maximize">⬜</button>
+              <button class="terminal-ctrl-btn" title="Close">✕</button>
+            </div>
+          </div>
+          <div class="terminal-content">
+            <div class="terminal-line"><span class="terminal-prompt">❯</span> <span class="terminal-command">Generate JSDoc comments for all exported functions in src/utils/</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-tool">⚙ Glob</span> <span class="terminal-output">src/utils/**/*.ts (found 8 files)</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-success">✓ src/utils/formatters.ts</span> <span class="terminal-output">- 4 functions documented</span></div>
+            <div class="terminal-line"><span class="terminal-success">✓ src/utils/validators.ts</span> <span class="terminal-output">- 6 functions documented</span></div>
+            <div class="terminal-line"><span class="terminal-success">✓ src/utils/helpers.ts</span> <span class="terminal-output">- 3 functions documented</span></div>
+            <div class="terminal-line"><span class="terminal-success">✓ src/utils/crypto.ts</span> <span class="terminal-output">- 2 functions documented</span></div>
+            <div class="terminal-line"><span class="terminal-success">✓ src/utils/date.ts</span> <span class="terminal-output">- 5 functions documented</span></div>
+            <div class="terminal-line"><span class="terminal-success">✓ src/utils/api.ts</span> <span class="terminal-output">- 4 functions documented</span></div>
+            <div class="terminal-line"><span class="terminal-success">✓ src/utils/storage.ts</span> <span class="terminal-output">- 3 functions documented</span></div>
+            <div class="terminal-line"><span class="terminal-success">✓ src/utils/index.ts</span> <span class="terminal-output">- exports updated</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-success">✓ Documented 27 functions across 8 files</span></div>
+            <div class="terminal-line">&nbsp;</div>
+            <div class="terminal-line"><span class="terminal-prompt">❯</span> <span class="terminal-cursor"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Keyboard Shortcuts Bar -->
+    <div class="shortcuts-bar">
+      <div class="shortcut"><kbd>⌘</kbd><kbd>N</kbd> New Agent</div>
+      <div class="shortcut"><kbd>⌘</kbd><kbd>1-4</kbd> Focus Panel</div>
+      <div class="shortcut"><kbd>⌘</kbd><kbd>Enter</kbd> Send Message</div>
+      <div class="shortcut"><kbd>⌘</kbd><kbd>K</kbd> Command Palette</div>
+      <div class="shortcut"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>S</kbd> Save Session</div>
+    </div>
+  </div>
+
+  <!-- New Agent Modal (hidden by default, shown for visualization) -->
+  <!--
+  <div class="modal-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title">Create New Agent</div>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Agent Name</label>
+          <input type="text" class="form-input" placeholder="e.g., Backend Refactor">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Model</label>
+          <select class="form-select">
+            <option>Claude Sonnet (Recommended)</option>
+            <option>Claude Opus</option>
+            <option>Claude Haiku</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Working Directory</label>
+          <input type="text" class="form-input" placeholder="/path/to/project">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary">Cancel</button>
+        <button class="btn btn-primary">Create Agent</button>
+      </div>
+    </div>
+  </div>
+  -->
+</body>
+</html>
