@@ -27,6 +27,16 @@ npm run lint
 npm run format
 ```
 
+## Commit Convention
+
+Use gitmoji in commit messages:
+- 🎉 `:tada:` - Initial commit
+- ✨ `:sparkles:` - New feature
+- 🐛 `:bug:` - Bug fix
+- 📝 `:memo:` - Documentation
+- ♻️ `:recycle:` - Refactor
+- 🔧 `:wrench:` - Configuration
+
 ## Architecture
 
 ```
