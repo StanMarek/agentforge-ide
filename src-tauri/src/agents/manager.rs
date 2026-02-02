@@ -3,17 +3,37 @@
 //! Handles spawning, stopping, and I/O routing for Claude Code agents.
 
 use std::collections::HashMap;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use portable_pty::MasterPty;
+use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use thiserror::Error;
-use tokio::process::Child;
 use tokio::sync::{Mutex, RwLock};
 use uuid::Uuid;
 
 use super::session::Session;
+
+/// Event payload for agent output.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct AgentOutputPayload {
+    pub agent_id: Uuid,
+    pub data: Vec<u8>,
+}
+
+/// Event payload for agent stopped.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct AgentStoppedPayload {
+    pub agent_id: Uuid,
+}
+
+/// Event payload for agent spawned.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct AgentSpawnedPayload {
+    pub agent_id: Uuid,
+    pub name: String,
+}
 
 /// Errors that can occur during agent operations.
 #[derive(Debug, Error)]
@@ -53,29 +73,96 @@ pub enum AgentStatus {
 
 /// Thread-safe wrapper for PTY master handle.
 ///
-/// MasterPty is Send but not Sync, so we wrap it in a Mutex
-/// to allow safe concurrent access from multiple async tasks.
+/// Stores the PTY master, reader, and writer separately for independent access.
+/// The reader is cloneable, but the writer can only be taken once from `MasterPty`.
 pub struct PtyHandle {
-    inner: Mutex<Box<dyn MasterPty + Send>>,
+    master: Mutex<Box<dyn MasterPty + Send>>,
+    writer: Mutex<Option<Box<dyn Write + Send>>>,
 }
 
 impl PtyHandle {
     /// Create a new PTY handle wrapper.
-    pub fn new(pty: Box<dyn MasterPty + Send>) -> Self {
-        Self {
-            inner: Mutex::new(pty),
+    /// Takes ownership of the master and extracts the writer.
+    pub fn new(master: Box<dyn MasterPty + Send>) -> Result<Self, String> {
+        let writer = master.take_writer().map_err(|e| e.to_string())?;
+        Ok(Self {
+            master: Mutex::new(master),
+            writer: Mutex::new(Some(writer)),
+        })
+    }
+
+    /// Get access to the underlying PTY master (for resize, reader cloning).
+    pub async fn master(&self) -> tokio::sync::MutexGuard<'_, Box<dyn MasterPty + Send>> {
+        self.master.lock().await
+    }
+
+    /// Write data to the PTY.
+    pub async fn write(&self, data: &[u8]) -> std::io::Result<()> {
+        let mut writer_guard = self.writer.lock().await;
+        if let Some(ref mut writer) = *writer_guard {
+            writer.write_all(data)?;
+            writer.flush()?;
+            Ok(())
+        } else {
+            Err(std::io::Error::other("PTY writer not available"))
         }
     }
 
-    /// Get access to the underlying PTY master.
-    pub async fn lock(&self) -> tokio::sync::MutexGuard<'_, Box<dyn MasterPty + Send>> {
-        self.inner.lock().await
+    /// Resize the PTY.
+    pub async fn resize(&self, size: PtySize) -> Result<(), String> {
+        let master = self.master.lock().await;
+        master.resize(size).map_err(|e| e.to_string())
+    }
+
+    /// Clone a reader from the PTY master.
+    pub async fn clone_reader(&self) -> Result<Box<dyn Read + Send>, String> {
+        let master = self.master.lock().await;
+        master.try_clone_reader().map_err(|e| e.to_string())
     }
 }
 
 impl std::fmt::Debug for PtyHandle {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PtyHandle").finish_non_exhaustive()
+    }
+}
+
+/// Thread-safe wrapper for PTY child process handle.
+///
+/// Child is Send but not Sync, so we wrap it in a Mutex
+/// to allow safe concurrent access from multiple async tasks.
+pub struct ChildHandle {
+    inner: Mutex<Box<dyn Child + Send>>,
+    /// Cached process ID for signaling without locking.
+    process_id: Option<u32>,
+}
+
+impl ChildHandle {
+    /// Create a new child handle wrapper.
+    pub fn new(child: Box<dyn Child + Send>) -> Self {
+        let process_id = child.process_id();
+        Self {
+            inner: Mutex::new(child),
+            process_id,
+        }
+    }
+
+    /// Get the process ID (cached, no lock required).
+    pub fn process_id(&self) -> Option<u32> {
+        self.process_id
+    }
+
+    /// Get access to the underlying child process.
+    pub async fn lock(&self) -> tokio::sync::MutexGuard<'_, Box<dyn Child + Send>> {
+        self.inner.lock().await
+    }
+}
+
+impl std::fmt::Debug for ChildHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChildHandle")
+            .field("process_id", &self.process_id)
+            .finish_non_exhaustive()
     }
 }
 
@@ -90,8 +177,8 @@ pub struct AgentHandle {
     pub status: AgentStatus,
     /// Associated session for persistence.
     pub session: Session,
-    /// The agent's process handle.
-    pub process: Option<Child>,
+    /// The agent's process handle (wrapped for thread safety).
+    pub process: Option<Arc<ChildHandle>>,
     /// PTY master handle for I/O (wrapped for thread safety).
     pub pty_master: Option<Arc<PtyHandle>>,
     /// Claude Code session ID for --resume functionality.
@@ -147,6 +234,7 @@ impl Default for AgentConfig {
 /// Manages all active agent instances.
 pub struct AgentManager {
     agents: Arc<RwLock<HashMap<Uuid, AgentHandle>>>,
+    app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
 }
 
 // Manual Debug impl since AgentHandle contains non-Debug types
@@ -154,6 +242,7 @@ impl std::fmt::Debug for AgentManager {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AgentManager")
             .field("agents", &"Arc<RwLock<HashMap<...>>>")
+            .field("app_handle", &"Arc<RwLock<Option<AppHandle>>>")
             .finish()
     }
 }
@@ -169,7 +258,14 @@ impl AgentManager {
     pub fn new() -> Self {
         Self {
             agents: Arc::new(RwLock::new(HashMap::new())),
+            app_handle: Arc::new(RwLock::new(None)),
         }
+    }
+
+    /// Set the Tauri app handle for event emission.
+    pub async fn set_app_handle(&self, handle: tauri::AppHandle) {
+        let mut app_handle = self.app_handle.write().await;
+        *app_handle = Some(handle);
     }
 
     /// Spawn a new agent with the given name and configuration.
@@ -177,15 +273,44 @@ impl AgentManager {
         let id = Uuid::new_v4();
         let session = Session::new(id, name.clone());
 
+        // Create PTY with configured size
+        let pty_system = native_pty_system();
+        let pty_pair = pty_system
+            .openpty(PtySize {
+                rows: config.terminal_size.1,
+                cols: config.terminal_size.0,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(|e| AgentError::PtyError(e.to_string()))?;
+
+        // Build Claude Code command
+        let cmd = Self::build_claude_command(&config);
+
+        // Spawn child process in PTY slave
+        let child = pty_pair
+            .slave
+            .spawn_command(cmd)
+            .map_err(|e| AgentError::SpawnFailed(e.to_string()))?;
+
+        // Explicitly drop the slave - keeping it open can prevent the child from receiving EOF
+        drop(pty_pair.slave);
+
+        // Wrap PTY master and child for thread-safe access
+        let pty_handle = Arc::new(
+            PtyHandle::new(pty_pair.master).map_err(AgentError::PtyError)?
+        );
+        let child_handle = Arc::new(ChildHandle::new(child));
+
         let handle = AgentHandle {
             id,
-            name,
-            status: AgentStatus::Starting,
+            name: name.clone(),
+            status: AgentStatus::Running,
             session,
-            process: None,
-            pty_master: None,
+            process: Some(child_handle),
+            pty_master: Some(Arc::clone(&pty_handle)),
             claude_session_id: None,
-            worktree_path: None,
+            worktree_path: Some(config.working_dir.clone()),
             created_at: Utc::now(),
             config,
         };
@@ -195,17 +320,147 @@ impl AgentManager {
             agents.insert(id, handle);
         }
 
-        // TODO: Implement PTY spawning with portable-pty
-        // For now, just mark as idle (ready but not processing)
+        // Emit agent:spawned event
         {
-            let mut agents = self.agents.write().await;
-            if let Some(agent) = agents.get_mut(&id) {
-                agent.status = AgentStatus::Idle;
+            let handle_guard = self.app_handle.read().await;
+            if let Some(ref handle) = *handle_guard {
+                use tauri::Emitter;
+                if let Err(e) = handle.emit("agent:spawned", AgentSpawnedPayload {
+                    agent_id: id,
+                    name: name.clone(),
+                }) {
+                    tracing::warn!(agent_id = %id, error = %e, "Failed to emit agent:spawned event");
+                }
             }
         }
 
-        tracing::info!(agent_id = %id, "Agent spawned");
+        // Start output reader task
+        self.start_output_reader(id, pty_handle);
+
+        tracing::info!(agent_id = %id, name = %name, "Agent spawned with PTY");
         Ok(id)
+    }
+
+    /// Build the Claude Code command with configured options.
+    fn build_claude_command(config: &AgentConfig) -> CommandBuilder {
+        let mut cmd = CommandBuilder::new("claude");
+
+        // Required flags for programmatic interaction
+        cmd.arg("--output-format");
+        cmd.arg("stream-json");
+        cmd.arg("--verbose");
+
+        // Optional configuration
+        if let Some(ref model) = config.model {
+            cmd.arg("--model");
+            cmd.arg(model);
+        }
+
+        if let Some(max_turns) = config.max_turns {
+            cmd.arg("--max-turns");
+            cmd.arg(max_turns.to_string());
+        }
+
+        for tool in &config.allowed_tools {
+            cmd.arg("--allowedTools");
+            cmd.arg(tool);
+        }
+
+        if let Some(ref prompt) = config.system_prompt {
+            cmd.arg("--system-prompt");
+            cmd.arg(prompt);
+        }
+
+        // Set working directory
+        cmd.cwd(&config.working_dir);
+
+        // Set environment variables
+        for (key, value) in &config.env {
+            cmd.env(key, value);
+        }
+
+        cmd
+    }
+
+    /// Start an async task to read PTY output and emit events to frontend.
+    fn start_output_reader(&self, agent_id: Uuid, pty_handle: Arc<PtyHandle>) {
+        let agents = Arc::clone(&self.agents);
+        let app_handle = Arc::clone(&self.app_handle);
+
+        tokio::spawn(async move {
+            // Get a reader from the PTY master
+            let reader = match pty_handle.clone_reader().await {
+                Ok(reader) => reader,
+                Err(e) => {
+                    tracing::error!(agent_id = %agent_id, error = %e, "Failed to get PTY reader");
+                    return;
+                }
+            };
+
+            // Create channel for async communication from blocking reader
+            let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
+
+            // Spawn blocking thread to read from PTY (portable-pty is sync I/O)
+            std::thread::spawn(move || {
+                let mut reader = reader;
+                let mut buf = [0u8; 4096];
+
+                loop {
+                    match reader.read(&mut buf) {
+                        Ok(0) => break, // EOF
+                        Ok(n) => {
+                            if tx.blocking_send(buf[..n].to_vec()).is_err() {
+                                tracing::debug!("PTY output channel closed, stopping reader");
+                                break;
+                            }
+                        }
+                        Err(e) => {
+                            tracing::debug!(error = %e, "PTY read error (process likely exited)");
+                            break;
+                        }
+                    }
+                }
+            });
+
+            // Async receiver emits events to frontend
+            while let Some(data) = rx.recv().await {
+                let handle_guard = app_handle.read().await;
+                if let Some(ref handle) = *handle_guard {
+                    use tauri::Emitter;
+                    if let Err(e) = handle.emit(
+                        "agent:output",
+                        AgentOutputPayload {
+                            agent_id,
+                            data,
+                        },
+                    ) {
+                        tracing::warn!(agent_id = %agent_id, error = %e, "Failed to emit output event");
+                    }
+                }
+            }
+
+            // Update agent status when output stream ends
+            {
+                let mut agents_lock = agents.write().await;
+                if let Some(agent) = agents_lock.get_mut(&agent_id)
+                    && !matches!(agent.status, AgentStatus::Stopped | AgentStatus::Error(_))
+                {
+                    agent.status = AgentStatus::Stopped;
+                    tracing::info!(agent_id = %agent_id, "Agent output stream ended, marked as stopped");
+                }
+            }
+
+            // Emit stopped event
+            {
+                let handle_guard = app_handle.read().await;
+                if let Some(ref handle) = *handle_guard {
+                    use tauri::Emitter;
+                    if let Err(e) = handle.emit("agent:stopped", AgentStoppedPayload { agent_id }) {
+                        tracing::error!(agent_id = %agent_id, error = %e, "Failed to emit agent:stopped event");
+                    }
+                }
+            }
+        });
     }
 
     /// Stop an agent by ID.
@@ -215,7 +470,40 @@ impl AgentManager {
 
         agent.status = AgentStatus::Stopping;
 
-        // TODO: Send SIGTERM to PTY process
+        // Send termination signal to process
+        if let Some(ref child_handle) = agent.process {
+            #[cfg(unix)]
+            {
+                // Send SIGTERM for graceful shutdown using cached PID
+                if let Some(pid) = child_handle.process_id() {
+                    if let Ok(pid_t) = libc::pid_t::try_from(pid) {
+                        // SAFETY: We're sending a standard signal to a process we own
+                        #[allow(unsafe_code)]
+                        let result = unsafe { libc::kill(pid_t, libc::SIGTERM) };
+                        if result == 0 {
+                            tracing::debug!(agent_id = %id, pid = pid, "Sent SIGTERM to agent process");
+                        } else {
+                            let err = std::io::Error::last_os_error();
+                            tracing::warn!(agent_id = %id, pid = pid, error = %err, "SIGTERM failed");
+                        }
+                    } else {
+                        tracing::warn!(agent_id = %id, pid = pid, "Failed to convert pid for SIGTERM");
+                    }
+                }
+            }
+
+            #[cfg(windows)]
+            {
+                // Windows doesn't have SIGTERM, use kill() directly
+                let mut child = child_handle.lock().await;
+                if let Err(e) = child.kill() {
+                    tracing::warn!(agent_id = %id, error = %e, "Failed to kill agent process");
+                }
+            }
+        }
+
+        // Drop PTY master to signal EOF to the child
+        agent.pty_master = None;
 
         agent.status = AgentStatus::Stopped;
         tracing::info!(agent_id = %id, "Agent stopped");
@@ -224,23 +512,45 @@ impl AgentManager {
     }
 
     /// Send input to an agent's PTY.
-    pub async fn send_input(&self, id: Uuid, _input: &str) -> Result<(), AgentError> {
+    pub async fn send_input(&self, id: Uuid, input: &str) -> Result<(), AgentError> {
         let agents = self.agents.read().await;
-        let _agent = agents.get(&id).ok_or(AgentError::NotFound(id))?;
+        let agent = agents.get(&id).ok_or(AgentError::NotFound(id))?;
 
-        // TODO: Write to PTY master
+        if let Some(ref pty_handle) = agent.pty_master {
+            // Write input bytes to PTY using the wrapped writer
+            pty_handle
+                .write(input.as_bytes())
+                .await
+                .map_err(AgentError::IoError)?;
 
-        Ok(())
+            tracing::trace!(agent_id = %id, bytes = input.len(), "Sent input to agent PTY");
+            Ok(())
+        } else {
+            Err(AgentError::PtyError("No PTY available for agent".to_string()))
+        }
     }
 
     /// Resize an agent's terminal.
-    pub async fn resize(&self, id: Uuid, _cols: u16, _rows: u16) -> Result<(), AgentError> {
+    pub async fn resize(&self, id: Uuid, cols: u16, rows: u16) -> Result<(), AgentError> {
         let agents = self.agents.read().await;
-        let _agent = agents.get(&id).ok_or(AgentError::NotFound(id))?;
+        let agent = agents.get(&id).ok_or(AgentError::NotFound(id))?;
 
-        // TODO: Resize PTY
+        if let Some(ref pty_handle) = agent.pty_master {
+            pty_handle
+                .resize(PtySize {
+                    rows,
+                    cols,
+                    pixel_width: 0,
+                    pixel_height: 0,
+                })
+                .await
+                .map_err(AgentError::PtyError)?;
 
-        Ok(())
+            tracing::debug!(agent_id = %id, cols, rows, "Resized agent terminal");
+            Ok(())
+        } else {
+            Err(AgentError::PtyError("No PTY available for agent".to_string()))
+        }
     }
 
     /// Get the status of an agent.
