@@ -1387,10 +1387,10 @@ pub enum WorktreeError {
 - [x] Set up development tooling (ESLint, Prettier, Clippy)
 
 ### Week 3-4: Agent Process Management
-- [ ] Implement PTY spawning with portable-pty
-- [ ] Create async output reader with tokio
-- [ ] Implement agent lifecycle (spawn, stop, restart)
-- [ ] Set up Tauri event system for real-time output streaming
+- [x] Implement PTY spawning with portable-pty
+- [x] Create async output reader with tokio
+- [x] Implement agent lifecycle (spawn, stop, restart)
+- [x] Set up Tauri event system for real-time output streaming
 - [ ] Handle process cleanup on app exit
 
 ### Week 5-6: Frontend Terminal Integration
