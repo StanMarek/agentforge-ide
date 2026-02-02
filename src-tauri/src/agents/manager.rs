@@ -28,6 +28,13 @@ pub struct AgentStoppedPayload {
     pub agent_id: Uuid,
 }
 
+/// Event payload for agent spawned.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct AgentSpawnedPayload {
+    pub agent_id: Uuid,
+    pub name: String,
+}
+
 /// Errors that can occur during agent operations.
 #[derive(Debug, Error)]
 pub enum AgentError {
@@ -313,6 +320,20 @@ impl AgentManager {
             agents.insert(id, handle);
         }
 
+        // Emit agent:spawned event
+        {
+            let handle_guard = self.app_handle.read().await;
+            if let Some(ref handle) = *handle_guard {
+                use tauri::Emitter;
+                if let Err(e) = handle.emit("agent:spawned", AgentSpawnedPayload {
+                    agent_id: id,
+                    name: name.clone(),
+                }) {
+                    tracing::warn!(agent_id = %id, error = %e, "Failed to emit agent:spawned event");
+                }
+            }
+        }
+
         // Start output reader task
         self.start_output_reader(id, pty_handle);
 
@@ -389,7 +410,8 @@ impl AgentManager {
                         Ok(0) => break, // EOF
                         Ok(n) => {
                             if tx.blocking_send(buf[..n].to_vec()).is_err() {
-                                break; // Channel closed
+                                tracing::debug!("PTY output channel closed, stopping reader");
+                                break;
                             }
                         }
                         Err(e) => {
@@ -433,7 +455,9 @@ impl AgentManager {
                 let handle_guard = app_handle.read().await;
                 if let Some(ref handle) = *handle_guard {
                     use tauri::Emitter;
-                    let _ = handle.emit("agent:stopped", AgentStoppedPayload { agent_id });
+                    if let Err(e) = handle.emit("agent:stopped", AgentStoppedPayload { agent_id }) {
+                        tracing::error!(agent_id = %agent_id, error = %e, "Failed to emit agent:stopped event");
+                    }
                 }
             }
         });
@@ -455,10 +479,13 @@ impl AgentManager {
                     if let Ok(pid_t) = libc::pid_t::try_from(pid) {
                         // SAFETY: We're sending a standard signal to a process we own
                         #[allow(unsafe_code)]
-                        unsafe {
-                            libc::kill(pid_t, libc::SIGTERM);
+                        let result = unsafe { libc::kill(pid_t, libc::SIGTERM) };
+                        if result == 0 {
+                            tracing::debug!(agent_id = %id, pid = pid, "Sent SIGTERM to agent process");
+                        } else {
+                            let err = std::io::Error::last_os_error();
+                            tracing::warn!(agent_id = %id, pid = pid, error = %err, "SIGTERM failed");
                         }
-                        tracing::debug!(agent_id = %id, pid = pid, "Sent SIGTERM to agent process");
                     } else {
                         tracing::warn!(agent_id = %id, pid = pid, "Failed to convert pid for SIGTERM");
                     }
