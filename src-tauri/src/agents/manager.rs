@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use thiserror::Error;
 use tokio::sync::{Mutex, RwLock};
 use uuid::Uuid;
@@ -32,6 +32,14 @@ pub struct AgentStoppedPayload {
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct AgentSpawnedPayload {
     pub agent_id: Uuid,
+    pub name: String,
+}
+
+/// Event payload for agent restarted.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct AgentRestartedPayload {
+    pub old_agent_id: Uuid,
+    pub new_agent_id: Uuid,
     pub name: String,
 }
 
@@ -297,9 +305,7 @@ impl AgentManager {
         drop(pty_pair.slave);
 
         // Wrap PTY master and child for thread-safe access
-        let pty_handle = Arc::new(
-            PtyHandle::new(pty_pair.master).map_err(AgentError::PtyError)?
-        );
+        let pty_handle = Arc::new(PtyHandle::new(pty_pair.master).map_err(AgentError::PtyError)?);
         let child_handle = Arc::new(ChildHandle::new(child));
 
         let handle = AgentHandle {
@@ -325,10 +331,13 @@ impl AgentManager {
             let handle_guard = self.app_handle.read().await;
             if let Some(ref handle) = *handle_guard {
                 use tauri::Emitter;
-                if let Err(e) = handle.emit("agent:spawned", AgentSpawnedPayload {
-                    agent_id: id,
-                    name: name.clone(),
-                }) {
+                if let Err(e) = handle.emit(
+                    "agent:spawned",
+                    AgentSpawnedPayload {
+                        agent_id: id,
+                        name: name.clone(),
+                    },
+                ) {
                     tracing::warn!(agent_id = %id, error = %e, "Failed to emit agent:spawned event");
                 }
             }
@@ -427,13 +436,9 @@ impl AgentManager {
                 let handle_guard = app_handle.read().await;
                 if let Some(ref handle) = *handle_guard {
                     use tauri::Emitter;
-                    if let Err(e) = handle.emit(
-                        "agent:output",
-                        AgentOutputPayload {
-                            agent_id,
-                            data,
-                        },
-                    ) {
+                    if let Err(e) =
+                        handle.emit("agent:output", AgentOutputPayload { agent_id, data })
+                    {
                         tracing::warn!(agent_id = %agent_id, error = %e, "Failed to emit output event");
                     }
                 }
@@ -511,6 +516,107 @@ impl AgentManager {
         Ok(())
     }
 
+    /// Stop all running agents.
+    ///
+    /// Returns a vector of results for each agent that was attempted to be stopped.
+    /// Each result contains either the agent ID on success or the error on failure.
+    /// Agents with status `Stopped` or `Stopping` are skipped.
+    /// Continues stopping remaining agents even if some fail.
+    pub async fn stop_all_agents(&self) -> Vec<Result<Uuid, AgentError>> {
+        // Collect IDs of agents that are not already stopped
+        let agent_ids: Vec<Uuid> = {
+            let agents = self.agents.read().await;
+            agents
+                .values()
+                .filter(|a| !matches!(a.status, AgentStatus::Stopped | AgentStatus::Stopping))
+                .map(|a| a.id)
+                .collect()
+        };
+
+        let mut results = Vec::with_capacity(agent_ids.len());
+
+        for id in agent_ids {
+            match self.stop_agent(id).await {
+                Ok(()) => {
+                    tracing::debug!(agent_id = %id, "Agent stopped during bulk stop");
+                    results.push(Ok(id));
+                }
+                Err(e) => {
+                    tracing::warn!(agent_id = %id, error = %e, "Failed to stop agent during bulk stop");
+                    results.push(Err(e));
+                }
+            }
+        }
+
+        tracing::info!(
+            total = results.len(),
+            succeeded = results.iter().filter(|r| r.is_ok()).count(),
+            "Bulk agent stop completed"
+        );
+
+        results
+    }
+
+    /// Restart an agent by stopping it and respawning with the same configuration.
+    ///
+    /// Returns the new agent ID (which will be different from the original).
+    ///
+    /// The restart is performed atomically: the new agent is spawned before the old
+    /// one is removed. If spawning fails, the old agent remains in a stopped state.
+    ///
+    /// # Errors
+    ///
+    /// Returns `AgentError::NotFound` if the agent doesn't exist.
+    /// Returns `AgentError::SpawnFailed` if the new agent fails to spawn.
+    pub async fn restart_agent(&self, id: Uuid) -> Result<Uuid, AgentError> {
+        // Get the agent's name and config before stopping
+        let (name, config) = {
+            let agents = self.agents.read().await;
+            let agent = agents.get(&id).ok_or(AgentError::NotFound(id))?;
+            (agent.name.clone(), agent.config.clone())
+        };
+
+        // Stop the existing agent first
+        self.stop_agent(id).await?;
+
+        // Spawn a new agent BEFORE removing the old one (atomic restart)
+        // If spawn fails, old agent remains in stopped state for recovery
+        let new_id = self.spawn_agent(name.clone(), config).await?;
+
+        // Only remove the old agent after successful spawn
+        {
+            let mut agents = self.agents.write().await;
+            agents.remove(&id);
+        }
+
+        // Emit agent:restarted event
+        {
+            let handle_guard = self.app_handle.read().await;
+            if let Some(ref handle) = *handle_guard {
+                use tauri::Emitter;
+                if let Err(e) = handle.emit(
+                    "agent:restarted",
+                    AgentRestartedPayload {
+                        old_agent_id: id,
+                        new_agent_id: new_id,
+                        name: name.clone(),
+                    },
+                ) {
+                    tracing::warn!(old_agent_id = %id, new_agent_id = %new_id, error = %e, "Failed to emit agent:restarted event");
+                }
+            }
+        }
+
+        tracing::info!(
+            old_agent_id = %id,
+            new_agent_id = %new_id,
+            name = %name,
+            "Agent restarted"
+        );
+
+        Ok(new_id)
+    }
+
     /// Send input to an agent's PTY.
     pub async fn send_input(&self, id: Uuid, input: &str) -> Result<(), AgentError> {
         let agents = self.agents.read().await;
@@ -526,7 +632,9 @@ impl AgentManager {
             tracing::trace!(agent_id = %id, bytes = input.len(), "Sent input to agent PTY");
             Ok(())
         } else {
-            Err(AgentError::PtyError("No PTY available for agent".to_string()))
+            Err(AgentError::PtyError(
+                "No PTY available for agent".to_string(),
+            ))
         }
     }
 
@@ -549,7 +657,9 @@ impl AgentManager {
             tracing::debug!(agent_id = %id, cols, rows, "Resized agent terminal");
             Ok(())
         } else {
-            Err(AgentError::PtyError("No PTY available for agent".to_string()))
+            Err(AgentError::PtyError(
+                "No PTY available for agent".to_string(),
+            ))
         }
     }
 

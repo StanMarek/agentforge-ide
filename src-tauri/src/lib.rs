@@ -14,8 +14,8 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::commands::{
     agent_commands::{
-        get_agent_status, list_agents, resize_agent_terminal, send_agent_input, spawn_agent,
-        stop_agent,
+        get_agent_status, list_agents, resize_agent_terminal, restart_agent, send_agent_input,
+        spawn_agent, stop_agent, stop_all_agents,
     },
     git_commands::{git_commit, git_diff, git_stage, git_status, git_unstage},
     workspace_commands::{create_worktree, list_worktrees, remove_worktree},
@@ -66,6 +66,8 @@ pub fn run() {
             // Agent commands
             spawn_agent,
             stop_agent,
+            stop_all_agents,
+            restart_agent,
             send_agent_input,
             resize_agent_terminal,
             get_agent_status,
