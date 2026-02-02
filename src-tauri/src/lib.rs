@@ -9,6 +9,7 @@ pub mod git;
 pub mod state;
 pub mod workspace;
 
+use tauri::Manager;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::commands::{
@@ -47,6 +48,19 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_fs::init())
         .manage(AppState::new())
+        .setup(|app| {
+            // Pass AppHandle to AgentManager for event emission
+            let state = app.state::<AppState>();
+            let handle = app.handle().clone();
+
+            // Use block_on to set the app handle synchronously during setup
+            tauri::async_runtime::block_on(async {
+                state.agent_manager.set_app_handle(handle).await;
+            });
+            tracing::debug!("AppHandle set on AgentManager");
+
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             greet,
             // Agent commands
