@@ -35,6 +35,14 @@ pub struct AgentSpawnedPayload {
     pub name: String,
 }
 
+/// Event payload for agent restarted.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct AgentRestartedPayload {
+    pub old_agent_id: Uuid,
+    pub new_agent_id: Uuid,
+    pub name: String,
+}
+
 /// Errors that can occur during agent operations.
 #[derive(Debug, Error)]
 pub enum AgentError {
@@ -510,7 +518,9 @@ impl AgentManager {
 
     /// Stop all running agents.
     ///
-    /// Returns the number of agents that were successfully stopped.
+    /// Returns a vector of results for each agent that was attempted to be stopped.
+    /// Each result contains either the agent ID on success or the error on failure.
+    /// Agents with status `Stopped` or `Stopping` are skipped.
     /// Continues stopping remaining agents even if some fail.
     pub async fn stop_all_agents(&self) -> Vec<Result<Uuid, AgentError>> {
         // Collect IDs of agents that are not already stopped
@@ -550,6 +560,14 @@ impl AgentManager {
     /// Restart an agent by stopping it and respawning with the same configuration.
     ///
     /// Returns the new agent ID (which will be different from the original).
+    ///
+    /// The restart is performed atomically: the new agent is spawned before the old
+    /// one is removed. If spawning fails, the old agent remains in a stopped state.
+    ///
+    /// # Errors
+    ///
+    /// Returns `AgentError::NotFound` if the agent doesn't exist.
+    /// Returns `AgentError::SpawnFailed` if the new agent fails to spawn.
     pub async fn restart_agent(&self, id: Uuid) -> Result<Uuid, AgentError> {
         // Get the agent's name and config before stopping
         let (name, config) = {
@@ -558,17 +576,36 @@ impl AgentManager {
             (agent.name.clone(), agent.config.clone())
         };
 
-        // Stop the existing agent
+        // Stop the existing agent first
         self.stop_agent(id).await?;
 
-        // Remove the old agent from the map
+        // Spawn a new agent BEFORE removing the old one (atomic restart)
+        // If spawn fails, old agent remains in stopped state for recovery
+        let new_id = self.spawn_agent(name.clone(), config).await?;
+
+        // Only remove the old agent after successful spawn
         {
             let mut agents = self.agents.write().await;
             agents.remove(&id);
         }
 
-        // Spawn a new agent with the same config
-        let new_id = self.spawn_agent(name.clone(), config).await?;
+        // Emit agent:restarted event
+        {
+            let handle_guard = self.app_handle.read().await;
+            if let Some(ref handle) = *handle_guard {
+                use tauri::Emitter;
+                if let Err(e) = handle.emit(
+                    "agent:restarted",
+                    AgentRestartedPayload {
+                        old_agent_id: id,
+                        new_agent_id: new_id,
+                        name: name.clone(),
+                    },
+                ) {
+                    tracing::warn!(old_agent_id = %id, new_agent_id = %new_id, error = %e, "Failed to emit agent:restarted event");
+                }
+            }
+        }
 
         tracing::info!(
             old_agent_id = %id,

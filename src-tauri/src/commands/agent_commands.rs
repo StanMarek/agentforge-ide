@@ -21,12 +21,26 @@ pub struct AgentInfo {
     pub status: AgentStatus,
 }
 
+/// Details about a failed agent stop operation.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct StopFailure {
+    /// The ID of the agent that failed to stop.
+    pub agent_id: Uuid,
+    /// The error message describing why the stop failed.
+    pub error: String,
+}
+
 /// Response for stop all agents operation.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct StopAllResponse {
+    /// Number of agents successfully stopped.
     pub stopped_count: usize,
+    /// IDs of agents that were successfully stopped.
     pub stopped_ids: Vec<Uuid>,
+    /// Number of agents that failed to stop.
     pub failed_count: usize,
+    /// Details about each failure, including agent ID and error message.
+    pub failures: Vec<StopFailure>,
 }
 
 /// Response for restart agent operation.
@@ -64,21 +78,36 @@ pub async fn stop_agent(state: tauri::State<'_, AppState>, id: Uuid) -> Result<(
 
 /// Stop all running agents.
 ///
-/// Returns the count of successfully stopped agents.
+/// Returns detailed information about stopped agents and any failures.
 #[tauri::command]
 pub async fn stop_all_agents(state: tauri::State<'_, AppState>) -> Result<StopAllResponse, String> {
     let results = state.agent_manager.stop_all_agents().await;
 
-    let stopped_ids: Vec<Uuid> = results
-        .iter()
-        .filter_map(|r| r.as_ref().ok().copied())
-        .collect();
-    let failed_count = results.iter().filter(|r| r.is_err()).count();
+    let mut stopped_ids = Vec::new();
+    let mut failures = Vec::new();
+
+    for result in results {
+        match result {
+            Ok(id) => stopped_ids.push(id),
+            Err(e) => {
+                // Extract agent ID from error if possible
+                let agent_id = match &e {
+                    crate::agents::AgentError::NotFound(id) => *id,
+                    _ => Uuid::nil(), // Fallback for errors without agent ID
+                };
+                failures.push(StopFailure {
+                    agent_id,
+                    error: e.to_string(),
+                });
+            }
+        }
+    }
 
     Ok(StopAllResponse {
         stopped_count: stopped_ids.len(),
         stopped_ids,
-        failed_count,
+        failed_count: failures.len(),
+        failures,
     })
 }
 
