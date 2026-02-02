@@ -37,6 +37,12 @@ Use gitmoji in commit messages:
 - ♻️ `:recycle:` - Refactor
 - 🔧 `:wrench:` - Configuration
 
+Branching strategy:
+- `main` - production branch
+- `dev` - development branch
+- `feature/*` - feature branches
+- `bugfix/*` - bugfix branches
+
 ## Architecture
 
 ```
