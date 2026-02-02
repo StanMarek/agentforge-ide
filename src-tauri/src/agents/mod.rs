@@ -6,5 +6,5 @@
 pub mod manager;
 pub mod session;
 
-pub use manager::{AgentConfig, AgentError, AgentHandle, AgentManager, AgentStatus};
-pub use session::{Session, SessionMetadata};
+pub use manager::{AgentConfig, AgentError, AgentHandle, AgentManager, AgentStatus, PtyHandle};
+pub use session::{AgentSnapshot, Session, SessionData, SessionMetadata};
