@@ -9,6 +9,8 @@ pub mod git;
 pub mod state;
 pub mod workspace;
 
+use std::time::Duration;
+
 use tauri::Manager;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -60,6 +62,35 @@ pub fn run() {
             tracing::debug!("AppHandle set on AgentManager");
 
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // Prevent immediate close
+                api.prevent_close();
+
+                let window = window.clone();
+                let app_handle = window.app_handle().clone();
+
+                // Spawn async task for cleanup
+                tauri::async_runtime::spawn(async move {
+                    let state = app_handle.state::<AppState>();
+
+                    tracing::info!("Window close requested, cleaning up agents...");
+
+                    // Graceful shutdown with 3 second timeout
+                    let count = state
+                        .agent_manager
+                        .graceful_shutdown(Duration::from_secs(3))
+                        .await;
+
+                    tracing::info!(count, "Agent cleanup complete, closing window");
+
+                    // Now close the window
+                    if let Err(e) = window.close() {
+                        tracing::error!(error = %e, "Failed to close window");
+                    }
+                });
+            }
         })
         .invoke_handler(tauri::generate_handler![
             greet,
