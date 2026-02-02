@@ -21,6 +21,21 @@ pub struct AgentInfo {
     pub status: AgentStatus,
 }
 
+/// Response for stop all agents operation.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct StopAllResponse {
+    pub stopped_count: usize,
+    pub stopped_ids: Vec<Uuid>,
+    pub failed_count: usize,
+}
+
+/// Response for restart agent operation.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RestartResponse {
+    pub old_id: Uuid,
+    pub new_id: Uuid,
+}
+
 /// Spawn a new agent.
 #[tauri::command]
 pub async fn spawn_agent(
@@ -45,6 +60,43 @@ pub async fn stop_agent(state: tauri::State<'_, AppState>, id: Uuid) -> Result<(
         .stop_agent(id)
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Stop all running agents.
+///
+/// Returns the count of successfully stopped agents.
+#[tauri::command]
+pub async fn stop_all_agents(state: tauri::State<'_, AppState>) -> Result<StopAllResponse, String> {
+    let results = state.agent_manager.stop_all_agents().await;
+
+    let stopped_ids: Vec<Uuid> = results
+        .iter()
+        .filter_map(|r| r.as_ref().ok().copied())
+        .collect();
+    let failed_count = results.iter().filter(|r| r.is_err()).count();
+
+    Ok(StopAllResponse {
+        stopped_count: stopped_ids.len(),
+        stopped_ids,
+        failed_count,
+    })
+}
+
+/// Restart an agent by stopping and respawning with the same configuration.
+///
+/// Returns the new agent ID.
+#[tauri::command]
+pub async fn restart_agent(
+    state: tauri::State<'_, AppState>,
+    id: Uuid,
+) -> Result<RestartResponse, String> {
+    let new_id = state
+        .agent_manager
+        .restart_agent(id)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    Ok(RestartResponse { old_id: id, new_id })
 }
 
 /// Send input to an agent.
