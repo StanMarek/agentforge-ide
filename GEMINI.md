@@ -8,60 +8,58 @@ This document provides a comprehensive overview of the "AgentForge" project, int
 
 ### Core Technologies
 
-- **Desktop Framework**: **Tauri 2.0** (using Rust for the backend). This choice prioritizes performance, low memory usage, and small bundle sizes compared to Electron.
-- **Frontend**: **React** with **TypeScript** and **Vite**. The UI will use **xterm.js** for terminal emulation.
-- **Styling**: **Tailwind CSS**.
-- **Backend**: **Rust** with the **Tokio** async runtime. It will manage agent subprocesses, PTYs (`portable-pty`), and state.
-- **State Management**: **Zustand** for the frontend and a custom Rust state struct for the backend.
-- **IPC**: Communication between the frontend and backend is handled via Tauri's built-in commands and events system.
+| Layer | Technology |
+|-------|------------|
+| **Desktop Framework** | **Tauri 2.0** (Rust backend). Prioritizes performance and low memory usage. |
+| **Frontend** | **React 19**, **TypeScript**, **Vite 6**. |
+| **Terminal** | **xterm.js** with WebGL addon. |
+| **Styling** | **Tailwind CSS 4**. |
+| **Layout** | **react-resizable-panels**. |
+| **Backend Runtime** | **Rust** with **Tokio** async runtime. |
+| **PTY Management** | **portable-pty**. |
+| **State Management** | **Zustand** (Frontend), `Arc<RwLock<AppState>>` (Backend). |
+| **IPC** | Tauri's built-in `invoke` (commands) and `emit` (events) system. |
 
 ### Architecture
 
 The application follows a standard Tauri setup:
 
-- A **Rust backend** (Tauri Core) is responsible for all heavy lifting, including:
+- A **Rust backend** (Tauri Core) is responsible for all heavy lifting:
     - **Agent Manager**: Spawning, managing, and terminating AI agent processes (e.g., `claude-cli`).
-    - **Process Pool**: Handling PTY (pseudo-terminal) creation and I/O streams for each agent.
-    - **Workspace Manager**: (Stretch Goal) Managing separate `git worktrees` for each agent to allow for isolated, parallel development on different branches.
+    - **Process Pool**: Handling PTY (pseudo-terminal) creation and I/O streams for each agent using `tokio` and `portable-pty`.
+    - **Workspace Manager**: Managing separate `git worktrees` for each agent to allow for isolated, parallel development.
     - **Session Store**: Persisting agent configurations and session data.
-- A **React frontend** serves as the user interface, rendered in a WebView. It includes:
+- A **React frontend** serves as the user interface, rendered in a WebView:
     - **Agent Panels**: Each hosting an `xterm.js` instance to display the output of a single AI agent.
     - **Orchestrator Panel**: A central dashboard to create, monitor, and manage the fleet of agents.
-    - **Git Integration UI**: (As seen in mockups) A dedicated panel for source control, showing file status, diffs, commit history, and branch information.
+    - **Git Integration UI**: A dedicated panel for source control, showing file status, diffs, commit history, and branch information.
 
 The design mockups (`agentforge-mockup-v2.html`, `agentforge-states.html`, `agentforge-git-components.html`) provide a detailed visual reference for the UI and UX.
 
 ## 2. Building and Running
 
-The project is not yet scaffolded. Based on the implementation plan, the following commands will be used.
+```bash
+# Install frontend dependencies
+npm install
 
-**TODO**: Verify these commands after running `cargo tauri init`.
+# Run in development mode (starts Vite dev server + Rust backend)
+cargo tauri dev
 
-1.  **Install Dependencies**:
-    ```bash
-    # Install frontend dependencies
-    npm install
-    ```
+# Build for production
+cargo tauri build
 
-2.  **Run in Development Mode**:
-    This command will start the Vite dev server for the frontend and build/run the Rust backend simultaneously.
-    ```bash
-    # Run the Tauri application in development mode with live-reloading
-    cargo tauri dev
-    ```
+# Rust checks
+cargo clippy
+cargo fmt
 
-3.  **Build for Production**:
-    This command will bundle the application into a native executable for the target platform.
-    ```bash
-    # Build and bundle the application
-    cargo tauri build
-    ```
+# Frontend checks
+npm run lint
+npm run format
+```
 
 ## 3. Development Conventions
 
 ### Directory Structure
-
-The project plan specifies the following directory structure:
 
 ```
 agentforge/
@@ -69,21 +67,73 @@ agentforge/
 │   ├── Cargo.toml
 │   ├── tauri.conf.json
 │   └── src/
-│       ├── main.rs               # Main entry point
-│       ├── agents/               # Agent process management
-│       ├── workspace/            # Git worktree management
-│       ├── commands/             # Tauri command handlers
-│       └── state.rs              # Backend application state
+│       ├── main.rs               # Entry point, Tauri builder setup
+│       ├── state.rs              # AppState, AgentHandle, AgentStatus
+│       ├── agents/
+│       │   ├── manager.rs        # AgentManager: spawn, stop, resize, I/O
+│       │   └── session.rs        # Session persistence
+│       ├── commands/
+│       │   ├── agent_commands.rs # Tauri commands for agent operations
+│       │   ├── git_commands.rs   # Tauri commands for git operations
+│       │   └── workspace_commands.rs
+│       ├── git/
+│       │   └── manager.rs        # GitManager: status, diff, stage, commits
+│       └── workspace/
+│           └── worktree.rs       # Git worktree management
 ├── src/                          # React frontend
-│   ├── App.tsx
+│   ├── App.tsx                   # Main layout with PanelGroup
 │   ├── main.tsx
-│   ├── components/               # React components (AgentTerminal, AgentPanel, etc.)
-│   ├── stores/                   # Zustand state management stores
-│   ├── hooks/                    # Custom React hooks
-│   └── lib/                      # Library/utility functions
-├── package.json
-├── vite.config.ts
-└── tailwind.config.js
+│   ├── components/
+│   │   ├── AgentTerminal.tsx     # xterm.js wrapper
+│   │   ├── AgentPanel.tsx        # Single agent view with header
+│   │   ├── OrchestratorPanel.tsx # Agent creation/management sidebar
+│   │   └── git/                  # Git UI components
+│   ├── stores/
+│   │   ├── agentStore.ts         # Zustand: agents, spawn, stop, I/O
+│   │   └── gitStore.ts           # Zustand: git status, diff, staging
+│   └── hooks/
+│       └── useTauriEvents.ts     # Event listener setup
+└── package.json
+```
+
+### Commit Convention
+
+Use gitmoji in commit messages:
+- 🎉 `:tada:` - Initial commit
+- ✨ `:sparkles:` - New feature
+- 🐛 `:bug:` - Bug fix
+- 📝 `:memo:` - Documentation
+- ♻️ `:recycle:` - Refactor
+- 🔧 `:wrench:` - Configuration
+
+**Branching strategy:**
+- `main` - production branch
+- `dev` - development branch
+- `feature/*` - feature branches
+- `bugfix/*` - bugfix branches
+
+### Key Patterns
+
+#### Backend State Management
+- Use `Arc<RwLock<AppState>>` for shared state across async tasks.
+- Agent operations are async via `tokio`.
+- PTY output is streamed to frontend via Tauri events.
+
+#### Frontend-Backend Communication
+- Use `invoke()` from `@tauri-apps/api/core` for commands.
+- Use `listen()` from `@tauri-apps/api/event` for streaming events.
+- Event names: `agent:output`, `agent:spawned`, `agent:stopped`, `git:status-changed`.
+
+#### Agent Lifecycle
+```rust
+// Spawn: create PTY, start output reader task, emit event
+manager.spawn_agent(name, config) -> Uuid
+
+// Input: write to PTY master
+manager.send_input(agent_id, input)
+
+// Stop: SIGTERM to process, update status
+manager.stop_agent(agent_id)
 ```
 
 ### Coding Style & Tooling
@@ -94,5 +144,9 @@ agentforge/
     - `agentforge-mockup-v2.html` (Primary UI Mockup)
     - `agentforge-states.html` (Component States)
     - `agentforge-git-components.html` (Git UI Components)
-- **State Management**: Follow the patterns established in the plan. Use `Zustand` for frontend state and the `Arc<RwLock<AppState>>` pattern for shared state in the Rust backend.
-- **API (IPC)**: New functionality requiring backend interaction should be exposed as a new Tauri `#[tauri::command]` in the Rust backend and called from the frontend using Tauri's `invoke` API. Asynchronous events from backend to frontend should use Tauri's event emitting system.
+
+## 4. Project Management
+
+- **Tracker**: vibe-kanban MCP (project: `agentic-ide`, id: `e8f629c4-c1bb-46ba-a60c-864690320d99`)
+- **Plan**: `AGENT_ORCHESTRATOR_PHASE1_PLAN.md`
+- **Tasks**: Use `mcp__vibe_kanban__list_tasks` to see current tickets.
