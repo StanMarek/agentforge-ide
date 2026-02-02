@@ -1,0 +1,18 @@
+/**
+ * Type exports for the AgentForge frontend.
+ */
+
+export type {
+  AgentId,
+  AgentStatus,
+  AgentSpawnedPayload,
+  AgentOutputPayload,
+  AgentStoppedPayload,
+  AgentRestartedPayload,
+  AgentConfig,
+  AgentInfo,
+  SpawnResponse,
+  StopAllResponse,
+  RestartResponse,
+  TerminalSize,
+} from "./agent";
