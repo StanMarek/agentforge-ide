@@ -49,3 +49,22 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+[lints.rust]
+unsafe_code = "warn"
+unused = "warn"
+
+[lints.clippy]
+# Deny these for CI
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+# Allow some pedantic lints that are too noisy
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+# Nursery lints worth enabling
+unwrap_used = "warn"
+expect_used = "warn"
