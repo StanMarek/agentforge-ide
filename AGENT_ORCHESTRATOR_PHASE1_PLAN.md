@@ -1380,11 +1380,11 @@ pub enum WorktreeError {
 ## Development Milestones
 
 ### Week 1-2: Project Setup & Core Infrastructure
-- [ ] Initialize Tauri 2.0 project with React + TypeScript
-- [ ] Set up Rust project structure and dependencies
-- [ ] Implement basic AppState and agent data structures
-- [ ] Create Tauri commands skeleton
-- [ ] Set up development tooling (ESLint, Prettier, Clippy)
+- [x] Initialize Tauri 2.0 project with React + TypeScript
+- [x] Set up Rust project structure and dependencies
+- [x] Implement basic AppState and agent data structures
+- [x] Create Tauri commands skeleton
+- [x] Set up development tooling (ESLint, Prettier, Clippy)
 
 ### Week 3-4: Agent Process Management
 - [ ] Implement PTY spawning with portable-pty
