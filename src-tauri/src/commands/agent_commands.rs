@@ -3,8 +3,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::agents::{AgentConfig, AgentStatus};
-use crate::state::AppState;
+use crate::agents::manager;
+use crate::state::{AppState, AgentConfig, AgentStatus};
 
 /// Response for agent spawn operation.
 #[derive(Debug, Serialize, Deserialize)]
@@ -28,21 +28,20 @@ pub async fn spawn_agent(
     name: String,
     config: AgentConfig,
 ) -> Result<SpawnResponse, String> {
-    let id = state
-        .agent_manager
-        .spawn_agent(name.clone(), config)
+    // Clone name for response before moving it
+    let response_name = name.clone();
+    
+    let id = manager::spawn_agent(&state, name, config)
         .await
         .map_err(|e| e.to_string())?;
 
-    Ok(SpawnResponse { id, name })
+    Ok(SpawnResponse { id, name: response_name })
 }
 
 /// Stop an agent by ID.
 #[tauri::command]
 pub async fn stop_agent(state: tauri::State<'_, AppState>, id: Uuid) -> Result<(), String> {
-    state
-        .agent_manager
-        .stop_agent(id)
+    manager::stop_agent(&state, id)
         .await
         .map_err(|e| e.to_string())
 }
@@ -54,9 +53,7 @@ pub async fn send_agent_input(
     id: Uuid,
     input: String,
 ) -> Result<(), String> {
-    state
-        .agent_manager
-        .send_input(id, &input)
+    manager::send_input(&state, id, &input)
         .await
         .map_err(|e| e.to_string())
 }
@@ -69,9 +66,7 @@ pub async fn resize_agent_terminal(
     cols: u16,
     rows: u16,
 ) -> Result<(), String> {
-    state
-        .agent_manager
-        .resize(id, cols, rows)
+    manager::resize(&state, id, cols, rows)
         .await
         .map_err(|e| e.to_string())
 }
@@ -82,9 +77,7 @@ pub async fn get_agent_status(
     state: tauri::State<'_, AppState>,
     id: Uuid,
 ) -> Result<AgentStatus, String> {
-    state
-        .agent_manager
-        .get_status(id)
+    manager::get_status(&state, id)
         .await
         .map_err(|e| e.to_string())
 }
@@ -92,7 +85,7 @@ pub async fn get_agent_status(
 /// List all agents.
 #[tauri::command]
 pub async fn list_agents(state: tauri::State<'_, AppState>) -> Result<Vec<AgentInfo>, String> {
-    let agents = state.agent_manager.list_agents().await;
+    let agents = manager::list_agents(&state).await;
     Ok(agents
         .into_iter()
         .map(|(id, name, status)| AgentInfo { id, name, status })
