@@ -3,6 +3,7 @@
  *
  * Handles agent lifecycle operations and real-time event streaming from the Tauri backend.
  * @see src-tauri/src/agents/manager.rs for backend implementation
+ * @see src-tauri/src/commands/agent_commands.rs for command definitions
  */
 
 import { create } from "zustand";
@@ -23,6 +24,9 @@ import type {
   TerminalSize,
 } from "../types/agent";
 
+/** Maximum buffer size per agent (1MB) to prevent memory leaks */
+const MAX_BUFFER_SIZE = 1024 * 1024;
+
 /** Output buffer entry for an agent */
 interface OutputBuffer {
   /** Accumulated output bytes */
@@ -41,6 +45,10 @@ interface AgentState {
   listenersActive: boolean;
   /** Cleanup functions for listeners */
   unlistenFns: UnlistenFn[];
+  /** Last error from initialization or operations */
+  lastError: string | null;
+  /** Whether initialization failed */
+  initializationFailed: boolean;
 }
 
 /** Agent store actions */
@@ -74,6 +82,8 @@ interface AgentActions {
     agentId: AgentId,
     callback: (data: Uint8Array) => void
   ) => () => void;
+  /** Clear the last error */
+  clearError: () => void;
 }
 
 type AgentStore = AgentState & AgentActions;
@@ -97,6 +107,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   outputBuffers: new Map(),
   listenersActive: false,
   unlistenFns: [],
+  lastError: null,
+  initializationFailed: false,
 
   setupEventListeners: async () => {
     const state = get();
@@ -107,211 +119,314 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
     const unlistenFns: UnlistenFn[] = [];
 
-    // Listen for agent:spawned events
-    const unlistenSpawned = await listen<AgentSpawnedPayload>(
-      "agent:spawned",
-      (event) => {
-        const { agent_id, name } = event.payload;
-        console.log(`[Event] agent:spawned - ${name} (${agent_id})`);
-
-        set((state) => {
-          const newAgents = new Map(state.agents);
-          newAgents.set(agent_id, {
-            id: agent_id,
-            name,
-            status: "starting",
-            working_dir: "",
-            created_at: new Date().toISOString(),
-          });
-          return { agents: newAgents };
-        });
-
-        // Initialize output buffer for new agent
-        set((state) => {
-          const newBuffers = new Map(state.outputBuffers);
-          newBuffers.set(agent_id, {
-            data: new Uint8Array(0),
-            lastUpdate: Date.now(),
-          });
-          return { outputBuffers: newBuffers };
-        });
+    // Helper to cleanup on partial failure
+    const cleanupOnError = () => {
+      for (const unlisten of unlistenFns) {
+        try {
+          unlisten();
+        } catch (e) {
+          console.error("Error during cleanup:", e);
+        }
       }
-    );
-    unlistenFns.push(unlistenSpawned);
+    };
 
-    // Listen for agent:output events
-    const unlistenOutput = await listen<AgentOutputPayload>(
-      "agent:output",
-      (event) => {
-        const { agent_id, data } = event.payload;
-        const bytes = new Uint8Array(data);
+    try {
+      // Listen for agent:spawned events
+      const unlistenSpawned = await listen<AgentSpawnedPayload>(
+        "agent:spawned",
+        (event) => {
+          const { agent_id, name } = event.payload;
+          console.log(`[Event] agent:spawned - ${name} (${agent_id})`);
 
-        // Update output buffer
-        set((state) => {
-          const newBuffers = new Map(state.outputBuffers);
-          const existing = newBuffers.get(agent_id);
-          const existingData = existing?.data ?? new Uint8Array(0);
-
-          // Concatenate new data to existing buffer
-          const combined = new Uint8Array(existingData.length + bytes.length);
-          combined.set(existingData);
-          combined.set(bytes, existingData.length);
-
-          newBuffers.set(agent_id, {
-            data: combined,
-            lastUpdate: Date.now(),
+          set((state) => {
+            const newAgents = new Map(state.agents);
+            newAgents.set(agent_id, {
+              id: agent_id,
+              name,
+              status: "starting",
+            });
+            return { agents: newAgents };
           });
-          return { outputBuffers: newBuffers };
-        });
 
-        // Notify subscribers
-        const subscribers = outputSubscribers.get(agent_id);
-        if (subscribers) {
-          for (const callback of subscribers) {
-            try {
-              callback(bytes);
-            } catch (err) {
-              console.error("Output subscriber error:", err);
+          // Initialize output buffer for new agent
+          set((state) => {
+            const newBuffers = new Map(state.outputBuffers);
+            newBuffers.set(agent_id, {
+              data: new Uint8Array(0),
+              lastUpdate: Date.now(),
+            });
+            return { outputBuffers: newBuffers };
+          });
+        }
+      );
+      unlistenFns.push(unlistenSpawned);
+
+      // Listen for agent:output events
+      const unlistenOutput = await listen<AgentOutputPayload>(
+        "agent:output",
+        (event) => {
+          const { agent_id, data } = event.payload;
+          const bytes = new Uint8Array(data);
+
+          // Update output buffer with size limit
+          set((state) => {
+            const newBuffers = new Map(state.outputBuffers);
+            const existing = newBuffers.get(agent_id);
+            const existingData = existing?.data ?? new Uint8Array(0);
+
+            // Calculate new size and trim if needed
+            let combined: Uint8Array;
+            const totalSize = existingData.length + bytes.length;
+
+            if (totalSize > MAX_BUFFER_SIZE) {
+              // Keep only the tail to stay under limit
+              const trimAmount = totalSize - MAX_BUFFER_SIZE;
+              const trimmedExisting = existingData.slice(trimAmount);
+              combined = new Uint8Array(trimmedExisting.length + bytes.length);
+              combined.set(trimmedExisting);
+              combined.set(bytes, trimmedExisting.length);
+            } else {
+              combined = new Uint8Array(totalSize);
+              combined.set(existingData);
+              combined.set(bytes, existingData.length);
+            }
+
+            newBuffers.set(agent_id, {
+              data: combined,
+              lastUpdate: Date.now(),
+            });
+            return { outputBuffers: newBuffers };
+          });
+
+          // Notify subscribers
+          const subscribers = outputSubscribers.get(agent_id);
+          if (subscribers) {
+            for (const callback of subscribers) {
+              try {
+                callback(bytes);
+              } catch (err) {
+                console.error(
+                  `Output subscriber error for agent ${agent_id}:`,
+                  err
+                );
+              }
             }
           }
         }
-      }
-    );
-    unlistenFns.push(unlistenOutput);
+      );
+      unlistenFns.push(unlistenOutput);
 
-    // Listen for agent:stopped events
-    const unlistenStopped = await listen<AgentStoppedPayload>(
-      "agent:stopped",
-      (event) => {
-        const { agent_id } = event.payload;
-        console.log(`[Event] agent:stopped - ${agent_id}`);
+      // Listen for agent:stopped events
+      const unlistenStopped = await listen<AgentStoppedPayload>(
+        "agent:stopped",
+        (event) => {
+          const { agent_id } = event.payload;
+          console.log(`[Event] agent:stopped - ${agent_id}`);
 
-        set((state) => {
-          const newAgents = new Map(state.agents);
-          const agent = newAgents.get(agent_id);
-          if (agent) {
-            newAgents.set(agent_id, { ...agent, status: "stopped" });
-          }
-          return { agents: newAgents };
-        });
-      }
-    );
-    unlistenFns.push(unlistenStopped);
-
-    // Listen for agent:restarted events
-    const unlistenRestarted = await listen<AgentRestartedPayload>(
-      "agent:restarted",
-      (event) => {
-        const { old_agent_id, new_agent_id, name } = event.payload;
-        console.log(
-          `[Event] agent:restarted - ${name} (${old_agent_id} -> ${new_agent_id})`
-        );
-
-        set((state) => {
-          const newAgents = new Map(state.agents);
-
-          // Mark old agent as stopped
-          const oldAgent = newAgents.get(old_agent_id);
-          if (oldAgent) {
-            newAgents.set(old_agent_id, { ...oldAgent, status: "stopped" });
-          }
-
-          // Add new agent
-          newAgents.set(new_agent_id, {
-            id: new_agent_id,
-            name,
-            status: "starting",
-            working_dir: oldAgent?.working_dir ?? "",
-            created_at: new Date().toISOString(),
+          set((state) => {
+            const newAgents = new Map(state.agents);
+            const agent = newAgents.get(agent_id);
+            if (agent) {
+              newAgents.set(agent_id, { ...agent, status: "stopped" });
+            }
+            return { agents: newAgents };
           });
-
-          return { agents: newAgents };
-        });
-
-        // Initialize output buffer for new agent
-        set((state) => {
-          const newBuffers = new Map(state.outputBuffers);
-          newBuffers.set(new_agent_id, {
-            data: new Uint8Array(0),
-            lastUpdate: Date.now(),
-          });
-          return { outputBuffers: newBuffers };
-        });
-
-        // Transfer subscribers from old agent to new agent
-        const oldSubs = outputSubscribers.get(old_agent_id);
-        if (oldSubs && oldSubs.size > 0) {
-          const newSubs = getSubscribers(new_agent_id);
-          for (const sub of oldSubs) {
-            newSubs.add(sub);
-          }
-          outputSubscribers.delete(old_agent_id);
         }
-      }
-    );
-    unlistenFns.push(unlistenRestarted);
+      );
+      unlistenFns.push(unlistenStopped);
 
-    set({ listenersActive: true, unlistenFns });
-    console.log("[AgentStore] Event listeners set up");
+      // Listen for agent:restarted events
+      const unlistenRestarted = await listen<AgentRestartedPayload>(
+        "agent:restarted",
+        (event) => {
+          const { old_agent_id, new_agent_id, name } = event.payload;
+          console.log(
+            `[Event] agent:restarted - ${name} (${old_agent_id} -> ${new_agent_id})`
+          );
+
+          set((state) => {
+            const newAgents = new Map(state.agents);
+
+            // Mark old agent as stopped
+            const oldAgent = newAgents.get(old_agent_id);
+            if (oldAgent) {
+              newAgents.set(old_agent_id, { ...oldAgent, status: "stopped" });
+            }
+
+            // Add new agent
+            newAgents.set(new_agent_id, {
+              id: new_agent_id,
+              name,
+              status: "starting",
+            });
+
+            return { agents: newAgents };
+          });
+
+          // Initialize output buffer for new agent
+          set((state) => {
+            const newBuffers = new Map(state.outputBuffers);
+            newBuffers.set(new_agent_id, {
+              data: new Uint8Array(0),
+              lastUpdate: Date.now(),
+            });
+            return { outputBuffers: newBuffers };
+          });
+
+          // Transfer subscribers from old agent to new agent
+          const oldSubs = outputSubscribers.get(old_agent_id);
+          if (oldSubs && oldSubs.size > 0) {
+            const newSubs = getSubscribers(new_agent_id);
+            for (const sub of oldSubs) {
+              newSubs.add(sub);
+            }
+            outputSubscribers.delete(old_agent_id);
+          }
+        }
+      );
+      unlistenFns.push(unlistenRestarted);
+
+      set({
+        listenersActive: true,
+        unlistenFns,
+        initializationFailed: false,
+        lastError: null,
+      });
+      console.log("[AgentStore] Event listeners set up");
+    } catch (err) {
+      cleanupOnError();
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to setup event listeners";
+      console.error("[AgentStore] Failed to setup event listeners:", err);
+      set({
+        listenersActive: false,
+        unlistenFns: [],
+        initializationFailed: true,
+        lastError: errorMessage,
+      });
+      throw err;
+    }
   },
 
   cleanupEventListeners: () => {
     const { unlistenFns } = get();
     for (const unlisten of unlistenFns) {
-      unlisten();
+      try {
+        unlisten();
+      } catch (err) {
+        console.error("[AgentStore] Error during listener cleanup:", err);
+      }
     }
     set({ listenersActive: false, unlistenFns: [] });
     console.log("[AgentStore] Event listeners cleaned up");
   },
 
   spawnAgent: async (name, config) => {
-    const response = await invoke<SpawnResponse>("spawn_agent", {
-      name,
-      config,
-    });
-    return response;
+    try {
+      const response = await invoke<SpawnResponse>("spawn_agent", {
+        name,
+        config,
+      });
+      return response;
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to spawn agent";
+      set({ lastError: errorMessage });
+      throw err;
+    }
   },
 
   stopAgent: async (agentId) => {
-    await invoke("stop_agent", { agentId });
+    try {
+      await invoke("stop_agent", { id: agentId });
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to stop agent";
+      set({ lastError: errorMessage });
+      throw err;
+    }
   },
 
   stopAllAgents: async () => {
-    const response = await invoke<StopAllResponse>("stop_all_agents");
-    return response;
+    try {
+      const response = await invoke<StopAllResponse>("stop_all_agents");
+      return response;
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to stop all agents";
+      set({ lastError: errorMessage });
+      throw err;
+    }
   },
 
   restartAgent: async (agentId) => {
-    const response = await invoke<RestartResponse>("restart_agent", {
-      agentId,
-    });
-    return response;
+    try {
+      const response = await invoke<RestartResponse>("restart_agent", {
+        id: agentId,
+      });
+      return response;
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to restart agent";
+      set({ lastError: errorMessage });
+      throw err;
+    }
   },
 
   sendInput: async (agentId, input) => {
-    await invoke("send_agent_input", { agentId, input });
+    try {
+      await invoke("send_agent_input", { id: agentId, input });
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to send input";
+      set({ lastError: errorMessage });
+      throw err;
+    }
   },
 
   resizeTerminal: async (agentId, size) => {
-    await invoke("resize_agent_terminal", {
-      agentId,
-      cols: size.cols,
-      rows: size.rows,
-    });
+    try {
+      await invoke("resize_agent_terminal", {
+        id: agentId,
+        cols: size.cols,
+        rows: size.rows,
+      });
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to resize terminal";
+      set({ lastError: errorMessage });
+      throw err;
+    }
   },
 
   getAgentStatus: async (agentId) => {
-    const status = await invoke<AgentStatus>("get_agent_status", { agentId });
-    return status;
+    try {
+      const status = await invoke<AgentStatus>("get_agent_status", {
+        id: agentId,
+      });
+      return status;
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to get agent status";
+      set({ lastError: errorMessage });
+      throw err;
+    }
   },
 
   refreshAgents: async () => {
-    const agents = await invoke<AgentInfo[]>("list_agents");
-    const agentMap = new Map<AgentId, AgentInfo>();
-    for (const agent of agents) {
-      agentMap.set(agent.id, agent);
+    try {
+      const agents = await invoke<AgentInfo[]>("list_agents");
+      const agentMap = new Map<AgentId, AgentInfo>();
+      for (const agent of agents) {
+        agentMap.set(agent.id, agent);
+      }
+      set({ agents: agentMap });
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to refresh agents";
+      set({ lastError: errorMessage });
+      throw err;
     }
-    set({ agents: agentMap });
   },
 
   getOutputBuffer: (agentId) => {
@@ -340,5 +455,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         outputSubscribers.delete(agentId);
       }
     };
+  },
+
+  clearError: () => {
+    set({ lastError: null });
   },
 }));

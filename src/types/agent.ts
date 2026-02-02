@@ -57,30 +57,32 @@ export interface AgentInfo {
   id: AgentId;
   name: string;
   status: AgentStatus;
-  working_dir: string;
-  model?: string;
-  created_at: string;
-  worktree_path?: string;
 }
 
 /** Response from spawn_agent command */
 export interface SpawnResponse {
-  agent_id: AgentId;
+  id: AgentId;
   name: string;
+}
+
+/** Details about a failed agent stop operation */
+export interface StopFailure {
+  agent_id: AgentId;
+  error: string;
 }
 
 /** Response from stop_all_agents command */
 export interface StopAllResponse {
   stopped_count: number;
+  stopped_ids: AgentId[];
   failed_count: number;
-  failures: Array<{ agent_id: AgentId; error: string }>;
+  failures: StopFailure[];
 }
 
 /** Response from restart_agent command */
 export interface RestartResponse {
-  old_agent_id: AgentId;
-  new_agent_id: AgentId;
-  name: string;
+  old_id: AgentId;
+  new_id: AgentId;
 }
 
 /** Terminal size dimensions */

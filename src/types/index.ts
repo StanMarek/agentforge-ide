@@ -12,6 +12,7 @@ export type {
   AgentConfig,
   AgentInfo,
   SpawnResponse,
+  StopFailure,
   StopAllResponse,
   RestartResponse,
   TerminalSize,
