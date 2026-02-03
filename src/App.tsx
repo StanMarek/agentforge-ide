@@ -1,121 +1,86 @@
+/**
+ * Main application component with resizable panel layout.
+ *
+ * Layout structure:
+ * - Left sidebar: OrchestratorPanel (agent list & controls)
+ * - Main area: AgentTerminalGrid (dynamic terminal grid)
+ *
+ * Uses react-resizable-panels for smooth resizing with localStorage persistence.
+ */
+
+import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
 import { useTauriEvents } from "./hooks/useTauriEvents";
 import { useAgentStore } from "./stores/agentStore";
+import { OrchestratorPanel } from "./components/OrchestratorPanel";
+import { AgentTerminalGrid } from "./components/AgentTerminalGrid";
 
 function App() {
   // Set up Tauri event listeners on mount
   useTauriEvents();
 
   // Subscribe to agent store state
-  const agents = useAgentStore((state) => state.agents);
-  const outputBuffers = useAgentStore((state) => state.outputBuffers);
-  const listenersActive = useAgentStore((state) => state.listenersActive);
-  const initializationFailed = useAgentStore(
-    (state) => state.initializationFailed
-  );
+  const visibleAgentIds = useAgentStore((state) => state.visibleAgentIds);
   const lastError = useAgentStore((state) => state.lastError);
   const clearError = useAgentStore((state) => state.clearError);
 
-  // Get agent count
-  const agentCount = agents.size;
-  const activeAgents = Array.from(agents.values()).filter(
-    (a) => a.status === "running" || a.status === "busy"
-  ).length;
-
-  // Determine listener status display
-  const getListenerStatus = () => {
-    if (initializationFailed) {
-      return { text: "Failed", className: "text-red-400" };
-    }
-    if (listenersActive) {
-      return { text: "Active", className: "text-green-400" };
-    }
-    return { text: "Initializing...", className: "text-yellow-400" };
-  };
-
-  const listenerStatus = getListenerStatus();
-
   return (
-    <main className="min-h-screen bg-zinc-900 text-zinc-100 flex flex-col items-center justify-center p-8">
-      <h1 className="text-4xl font-bold mb-4">AgentForge</h1>
-      <p className="text-zinc-400 mb-8">
-        High-performance IDE for orchestrating AI coding agents
-      </p>
-
-      {/* Error banner */}
+    <main className="h-screen w-screen bg-[#0f0f14] overflow-hidden">
+      {/* Error toast */}
       {lastError && (
-        <div className="bg-red-900/50 border border-red-700 rounded-lg p-4 mb-6 w-full max-w-md">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-sm font-medium text-red-300">Error</p>
-              <p className="text-xs text-red-400 mt-1">{lastError}</p>
+        <div className="fixed top-4 right-4 z-50 max-w-sm bg-[#1a1b26] border border-[#f7768e] rounded-lg shadow-lg overflow-hidden">
+          <div className="flex items-start gap-3 p-3">
+            <div className="shrink-0 mt-0.5">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 16 16"
+                fill="#f7768e"
+                className="w-4 h-4"
+              >
+                <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm-.75 3.75a.75.75 0 0 1 1.5 0v3.5a.75.75 0 0 1-1.5 0v-3.5zm.75 7a1 1 0 1 1 0-2 1 1 0 0 1 0 2z" />
+              </svg>
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-[#f7768e]">Error</p>
+              <p className="text-xs text-[#a9b1d6] mt-1 break-words">{lastError}</p>
             </div>
             <button
               onClick={clearError}
-              className="text-red-400 hover:text-red-300 text-lg leading-none"
+              className="shrink-0 p-1 rounded hover:bg-[#3b4261] text-[#565f89] hover:text-[#c0caf5] transition-colors"
               aria-label="Dismiss error"
             >
-              &times;
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 16 16"
+                fill="currentColor"
+                className="w-4 h-4"
+              >
+                <path d="M4.28 3.22a.75.75 0 0 0-1.06 1.06L6.94 8l-3.72 3.72a.75.75 0 1 0 1.06 1.06L8 9.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L9.06 8l3.72-3.72a.75.75 0 0 0-1.06-1.06L8 6.94 4.28 3.22Z" />
+              </svg>
             </button>
           </div>
         </div>
       )}
 
-      <div className="bg-zinc-800 border border-zinc-700 rounded-lg p-6 w-full max-w-md">
-        <h2 className="text-lg font-semibold mb-4">Event System Status</h2>
-        <div className="space-y-2 text-sm">
-          <div className="flex justify-between">
-            <span className="text-zinc-400">Event Listeners:</span>
-            <span className={listenerStatus.className}>
-              {listenerStatus.text}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-zinc-400">Total Agents:</span>
-            <span>{agentCount}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-zinc-400">Active Agents:</span>
-            <span>{activeAgents}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-zinc-400">Output Buffers:</span>
-            <span>{outputBuffers.size}</span>
-          </div>
-        </div>
+      {/* Main panel layout */}
+      <PanelGroup direction="horizontal" autoSaveId="agentforge-main">
+        {/* Orchestrator sidebar */}
+        <Panel
+          id="orchestrator"
+          defaultSize={20}
+          minSize={15}
+          maxSize={30}
+          order={1}
+        >
+          <OrchestratorPanel />
+        </Panel>
 
-        {agentCount > 0 && (
-          <div className="mt-4 pt-4 border-t border-zinc-700">
-            <h3 className="text-sm font-medium mb-2 text-zinc-300">Agents</h3>
-            <ul className="space-y-1">
-              {Array.from(agents.values()).map((agent) => (
-                <li
-                  key={agent.id}
-                  className="flex items-center justify-between text-xs"
-                >
-                  <span className="truncate max-w-[200px]">{agent.name}</span>
-                  <span
-                    className={`px-2 py-0.5 rounded ${
-                      agent.status === "running"
-                        ? "bg-green-500/20 text-green-400"
-                        : agent.status === "stopped"
-                          ? "bg-zinc-500/20 text-zinc-400"
-                          : agent.status === "starting"
-                            ? "bg-yellow-500/20 text-yellow-400"
-                            : "bg-zinc-500/20 text-zinc-400"
-                    }`}
-                  >
-                    {typeof agent.status === "string" ? agent.status : "error"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
+        <PanelResizeHandle className="resize-handle-horizontal" />
 
-      <p className="mt-8 text-xs text-zinc-500">
-        Events: agent:spawned, agent:output, agent:stopped, agent:restarted
-      </p>
+        {/* Terminal grid area */}
+        <Panel id="terminals" order={2}>
+          <AgentTerminalGrid agentIds={visibleAgentIds} />
+        </Panel>
+      </PanelGroup>
     </main>
   );
 }
