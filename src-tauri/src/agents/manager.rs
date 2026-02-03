@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
@@ -555,6 +556,165 @@ impl AgentManager {
         );
 
         results
+    }
+
+    /// Gracefully shutdown all agents with timeout and force kill.
+    ///
+    /// This method is designed for app exit cleanup:
+    /// 1. Send SIGTERM to all running agents
+    /// 2. Wait up to `timeout` for processes to exit gracefully
+    /// 3. Force kill (SIGKILL) any remaining processes
+    /// 4. Clear all agent resources
+    ///
+    /// Returns the number of agents that were cleaned up.
+    pub async fn graceful_shutdown(&self, timeout: Duration) -> usize {
+        tracing::info!("Starting graceful shutdown of all agents");
+
+        // Phase 1: Send SIGTERM to all running agents
+        let agent_pids: Vec<(Uuid, Option<u32>)> = {
+            let mut agents = self.agents.write().await;
+            agents
+                .values_mut()
+                .filter(|a| !matches!(a.status, AgentStatus::Stopped))
+                .map(|agent| {
+                    agent.status = AgentStatus::Stopping;
+
+                    // Send SIGTERM
+                    let pid = if let Some(ref child_handle) = agent.process {
+                        let pid = child_handle.process_id();
+                        #[cfg(unix)]
+                        if let Some(p) = pid
+                            && let Ok(pid_t) = libc::pid_t::try_from(p)
+                        {
+                            #[allow(unsafe_code)]
+                            let result = unsafe { libc::kill(pid_t, libc::SIGTERM) };
+                            if result == 0 {
+                                tracing::debug!(agent_id = %agent.id, pid = p, "Sent SIGTERM");
+                            } else {
+                                let err = std::io::Error::last_os_error();
+                                tracing::warn!(agent_id = %agent.id, pid = p, error = %err, "SIGTERM failed");
+                            }
+                        }
+                        pid
+                    } else {
+                        None
+                    };
+
+                    // Drop PTY master to signal EOF
+                    agent.pty_master = None;
+
+                    (agent.id, pid)
+                })
+                .collect()
+        };
+
+        if agent_pids.is_empty() {
+            tracing::info!("No agents to shutdown");
+            return 0;
+        }
+
+        let count = agent_pids.len();
+        tracing::info!(count, "Sent SIGTERM to agents, waiting for graceful exit");
+
+        // Phase 2: Wait for processes to exit (poll every 100ms)
+        let start = Instant::now();
+        let poll_interval = Duration::from_millis(100);
+        // Track which processes have already been logged as exited to avoid duplicate logs
+        let mut logged_exited: std::collections::HashSet<Uuid> = std::collections::HashSet::new();
+
+        while start.elapsed() < timeout {
+            let mut all_exited = true;
+
+            {
+                let agents = self.agents.read().await;
+                for (id, _pid) in &agent_pids {
+                    if let Some(agent) = agents.get(id)
+                        && let Some(ref child_handle) = agent.process
+                    {
+                        let mut child = child_handle.lock().await;
+                        match child.try_wait() {
+                            Ok(Some(_status)) => {
+                                // Process has exited - only log once
+                                if logged_exited.insert(*id) {
+                                    tracing::debug!(agent_id = %id, "Process exited gracefully");
+                                }
+                            }
+                            Ok(None) => {
+                                // Still running
+                                all_exited = false;
+                            }
+                            Err(e) => {
+                                tracing::warn!(agent_id = %id, error = %e, "Error checking process status");
+                            }
+                        }
+                    }
+                }
+            }
+
+            if all_exited {
+                tracing::info!("All agents exited gracefully");
+                break;
+            }
+
+            tokio::time::sleep(poll_interval).await;
+        }
+
+        // Phase 3: Force kill any remaining processes
+        #[cfg(unix)]
+        {
+            let agents = self.agents.read().await;
+            for (id, pid) in &agent_pids {
+                if let Some(p) = pid
+                    && let Some(agent) = agents.get(id)
+                    && let Some(ref child_handle) = agent.process
+                {
+                    let mut child = child_handle.lock().await;
+                    if let Ok(None) = child.try_wait()
+                        && let Ok(pid_t) = libc::pid_t::try_from(*p)
+                    {
+                        // Still running, force kill
+                        #[allow(unsafe_code)]
+                        unsafe {
+                            libc::kill(pid_t, libc::SIGKILL);
+                        }
+                        tracing::warn!(agent_id = %id, pid = p, "Force killed agent with SIGKILL");
+                    }
+                }
+            }
+        }
+
+        #[cfg(windows)]
+        {
+            let agents = self.agents.read().await;
+            for (id, _pid) in &agent_pids {
+                if let Some(agent) = agents.get(id)
+                    && let Some(ref child_handle) = agent.process
+                {
+                    let mut child = child_handle.lock().await;
+                    if let Ok(None) = child.try_wait() {
+                        // Still running, force kill
+                        if let Err(e) = child.kill() {
+                            tracing::warn!(agent_id = %id, error = %e, "Failed to force kill agent");
+                        } else {
+                            tracing::warn!(agent_id = %id, "Force killed agent");
+                        }
+                    }
+                }
+            }
+        }
+
+        // Phase 4: Mark all as stopped and clear
+        {
+            let mut agents = self.agents.write().await;
+            for agent in agents.values_mut() {
+                agent.status = AgentStatus::Stopped;
+                agent.process = None;
+            }
+            agents.clear();
+        }
+
+        tracing::info!(count, "Graceful shutdown complete");
+        count
     }
 
     /// Restart an agent by stopping it and respawning with the same configuration.

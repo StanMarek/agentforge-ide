@@ -9,7 +9,13 @@ pub mod git;
 pub mod state;
 pub mod workspace;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
 use tauri::Manager;
+
+/// Guard to prevent multiple concurrent shutdown attempts.
+static SHUTDOWN_INITIATED: AtomicBool = AtomicBool::new(false);
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::commands::{
@@ -60,6 +66,45 @@ pub fn run() {
             tracing::debug!("AppHandle set on AgentManager");
 
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // Prevent immediate close
+                api.prevent_close();
+
+                // Guard against multiple concurrent shutdown attempts
+                if SHUTDOWN_INITIATED
+                    .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_err()
+                {
+                    tracing::debug!("Shutdown already in progress, ignoring duplicate close request");
+                    return;
+                }
+
+                let window = window.clone();
+                let app_handle = window.app_handle().clone();
+
+                // Spawn async task for cleanup
+                tauri::async_runtime::spawn(async move {
+                    let state = app_handle.state::<AppState>();
+
+                    tracing::info!("Window close requested, cleaning up agents...");
+
+                    // Graceful shutdown with 3 second timeout
+                    let count = state
+                        .agent_manager
+                        .graceful_shutdown(Duration::from_secs(3))
+                        .await;
+
+                    tracing::info!(count, "Agent cleanup complete, closing window");
+
+                    // Now close the window - if this fails, force exit since cleanup succeeded
+                    if let Err(e) = window.close() {
+                        tracing::error!(error = %e, "Window close failed after cleanup, forcing exit");
+                        std::process::exit(0);
+                    }
+                });
+            }
         })
         .invoke_handler(tauri::generate_handler![
             greet,
