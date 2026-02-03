@@ -2,7 +2,8 @@
  * OrchestratorPanel - Left sidebar for agent management.
  *
  * Features:
- * - Header with "Agents" title and "New Agent" button
+ * - Header with "Agents" title, running count badge, and "New Agent" button
+ * - Collapsible agent creation form with name, model, and working directory inputs
  * - Scrollable list of all agents with:
  *   - Status indicator dot
  *   - Agent name
@@ -11,6 +12,7 @@
  * - Empty state message when no agents exist
  */
 
+import { useState } from "react";
 import { useAgentStore } from "../stores/agentStore";
 import { getStatusProps, getStatusText } from "../utils/agentStatus";
 import type { AgentInfo } from "../types/agent";
@@ -113,6 +115,89 @@ function AgentListItem({
   );
 }
 
+/** Form data for agent creation */
+interface AgentFormData {
+  name: string;
+  model: string;
+  workingDir: string;
+}
+
+/** Agent creation form component */
+function AgentCreationForm({
+  formData,
+  onFormChange,
+  onSpawn,
+  onCancel,
+}: {
+  formData: AgentFormData;
+  onFormChange: (data: AgentFormData) => void;
+  onSpawn: () => void;
+  onCancel: () => void;
+}) {
+  const inputClass =
+    "w-full bg-[#1a1b26] border border-[#3b4261] rounded px-2 py-1.5 text-sm text-[#c0caf5] focus:border-[#7aa2f7] focus:outline-none";
+  const labelClass = "block text-xs text-[#a9b1d6] mb-1";
+
+  return (
+    <div className="bg-[#24283b] border-b border-[#3b4261] p-3">
+      {/* Name input */}
+      <div className="mb-3">
+        <label className={labelClass}>Name</label>
+        <input
+          type="text"
+          value={formData.name}
+          onChange={(e) => onFormChange({ ...formData, name: e.target.value })}
+          placeholder="Auto-generated if empty"
+          className={inputClass}
+          autoFocus
+        />
+      </div>
+
+      {/* Model selector */}
+      <div className="mb-3">
+        <label className={labelClass}>Model</label>
+        <select
+          value={formData.model}
+          onChange={(e) => onFormChange({ ...formData, model: e.target.value })}
+          className={inputClass}
+        >
+          <option value="sonnet">Sonnet</option>
+          <option value="opus">Opus</option>
+          <option value="haiku">Haiku</option>
+        </select>
+      </div>
+
+      {/* Working directory input */}
+      <div className="mb-3">
+        <label className={labelClass}>Working Directory</label>
+        <input
+          type="text"
+          value={formData.workingDir}
+          onChange={(e) => onFormChange({ ...formData, workingDir: e.target.value })}
+          placeholder="."
+          className={inputClass}
+        />
+      </div>
+
+      {/* Action buttons */}
+      <div className="flex gap-2">
+        <button
+          onClick={onCancel}
+          className="flex-1 px-2.5 py-1.5 text-xs font-medium bg-[#3b4261] text-[#c0caf5] rounded hover:bg-[#414868] transition-colors"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={onSpawn}
+          className="flex-1 px-2.5 py-1.5 text-xs font-medium bg-[#7aa2f7] text-[#1a1b26] rounded hover:bg-[#89b4fa] transition-colors"
+        >
+          Spawn
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Left sidebar for agent orchestration.
  */
@@ -121,30 +206,70 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
   const visibleAgentIds = useAgentStore((state) => state.visibleAgentIds);
   const spawnAgent = useAgentStore((state) => state.spawnAgent);
 
+  // Form state
+  const [showForm, setShowForm] = useState(false);
+  const [formData, setFormData] = useState<AgentFormData>({
+    name: "",
+    model: "sonnet",
+    workingDir: ".",
+  });
+
   const agentList = Array.from(agents.values());
   const hasAgents = agentList.length > 0;
 
-  const handleNewAgent = () => {
+  // Count running agents for badge
+  const runningCount = agentList.filter((a) => {
+    const status = getStatusText(a.status);
+    return status === "running" || status === "busy" || status === "starting";
+  }).length;
+
+  const handleSpawn = () => {
     const timestamp = new Date().toISOString().slice(11, 19).replace(/:/g, "");
-    const name = `Agent-${timestamp}`;
+    const name = formData.name.trim() || `Agent-${timestamp}`;
     // Let errors propagate to store's lastError handling (displays error toast)
     spawnAgent(name, {
-      working_dir: ".",
+      working_dir: formData.workingDir || ".",
+      model: formData.model,
     });
+    // Reset form
+    setShowForm(false);
+    setFormData({ name: "", model: "sonnet", workingDir: "." });
+  };
+
+  const handleCancel = () => {
+    setShowForm(false);
+    setFormData({ name: "", model: "sonnet", workingDir: "." });
   };
 
   return (
     <div className={`flex flex-col h-full bg-[#1a1b26] border-r border-[#3b4261] ${className}`}>
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-3 border-b border-[#3b4261] shrink-0">
-        <h2 className="text-sm font-semibold text-[#c0caf5]">Agents</h2>
+        <h2 className="text-sm font-semibold text-[#c0caf5]">
+          Agents
+          {runningCount > 0 && (
+            <span className="ml-2 px-1.5 py-0.5 text-xs bg-[#9ece6a] text-[#1a1b26] rounded-full">
+              {runningCount}
+            </span>
+          )}
+        </h2>
         <button
-          onClick={handleNewAgent}
+          onClick={() => setShowForm(!showForm)}
           className="px-2.5 py-1 text-xs font-medium bg-[#7aa2f7] text-[#1a1b26] rounded hover:bg-[#89b4fa] transition-colors"
         >
           + New
         </button>
       </div>
+
+      {/* Agent creation form */}
+      {showForm && (
+        <AgentCreationForm
+          formData={formData}
+          onFormChange={setFormData}
+          onSpawn={handleSpawn}
+          onCancel={handleCancel}
+        />
+      )}
 
       {/* Agent list */}
       <div className="flex-1 overflow-y-auto">
