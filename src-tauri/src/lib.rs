@@ -9,9 +9,13 @@ pub mod git;
 pub mod state;
 pub mod workspace;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tauri::Manager;
+
+/// Guard to prevent multiple concurrent shutdown attempts.
+static SHUTDOWN_INITIATED: AtomicBool = AtomicBool::new(false);
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::commands::{
@@ -68,6 +72,15 @@ pub fn run() {
                 // Prevent immediate close
                 api.prevent_close();
 
+                // Guard against multiple concurrent shutdown attempts
+                if SHUTDOWN_INITIATED
+                    .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_err()
+                {
+                    tracing::debug!("Shutdown already in progress, ignoring duplicate close request");
+                    return;
+                }
+
                 let window = window.clone();
                 let app_handle = window.app_handle().clone();
 
@@ -85,9 +98,10 @@ pub fn run() {
 
                     tracing::info!(count, "Agent cleanup complete, closing window");
 
-                    // Now close the window
+                    // Now close the window - if this fails, force exit since cleanup succeeded
                     if let Err(e) = window.close() {
-                        tracing::error!(error = %e, "Failed to close window");
+                        tracing::error!(error = %e, "Window close failed after cleanup, forcing exit");
+                        std::process::exit(0);
                     }
                 });
             }

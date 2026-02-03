@@ -587,10 +587,13 @@ impl AgentManager {
                             && let Ok(pid_t) = libc::pid_t::try_from(p)
                         {
                             #[allow(unsafe_code)]
-                            unsafe {
-                                libc::kill(pid_t, libc::SIGTERM);
+                            let result = unsafe { libc::kill(pid_t, libc::SIGTERM) };
+                            if result == 0 {
+                                tracing::debug!(agent_id = %agent.id, pid = p, "Sent SIGTERM");
+                            } else {
+                                let err = std::io::Error::last_os_error();
+                                tracing::warn!(agent_id = %agent.id, pid = p, error = %err, "SIGTERM failed");
                             }
-                            tracing::debug!(agent_id = %agent.id, pid = p, "Sent SIGTERM");
                         }
                         pid
                     } else {
@@ -616,6 +619,8 @@ impl AgentManager {
         // Phase 2: Wait for processes to exit (poll every 100ms)
         let start = Instant::now();
         let poll_interval = Duration::from_millis(100);
+        // Track which processes have already been logged as exited to avoid duplicate logs
+        let mut logged_exited: std::collections::HashSet<Uuid> = std::collections::HashSet::new();
 
         while start.elapsed() < timeout {
             let mut all_exited = true;
@@ -629,8 +634,10 @@ impl AgentManager {
                         let mut child = child_handle.lock().await;
                         match child.try_wait() {
                             Ok(Some(_status)) => {
-                                // Process has exited
-                                tracing::debug!(agent_id = %id, "Process exited gracefully");
+                                // Process has exited - only log once
+                                if logged_exited.insert(*id) {
+                                    tracing::debug!(agent_id = %id, "Process exited gracefully");
+                                }
                             }
                             Ok(None) => {
                                 // Still running
