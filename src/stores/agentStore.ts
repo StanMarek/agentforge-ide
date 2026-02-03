@@ -35,12 +35,17 @@ interface OutputBuffer {
   lastUpdate: number;
 }
 
+/** Maximum number of agents visible in terminal grid */
+const MAX_VISIBLE_AGENTS = 4;
+
 /** Agent store state */
 interface AgentState {
   /** Map of agent ID to agent info */
   agents: Map<AgentId, AgentInfo>;
   /** Map of agent ID to output buffer */
   outputBuffers: Map<AgentId, OutputBuffer>;
+  /** Agent IDs currently visible in terminal grid */
+  visibleAgentIds: AgentId[];
   /** Whether event listeners are active */
   listenersActive: boolean;
   /** Cleanup functions for listeners */
@@ -84,6 +89,12 @@ interface AgentActions {
   ) => () => void;
   /** Clear the last error */
   clearError: () => void;
+  /** Add agent to visible terminals (max 4) */
+  addToVisible: (agentId: AgentId) => void;
+  /** Remove agent from visible terminals */
+  removeFromVisible: (agentId: AgentId) => void;
+  /** Toggle agent visibility in terminal grid */
+  toggleAgentVisibility: (agentId: AgentId) => void;
 }
 
 type AgentStore = AgentState & AgentActions;
@@ -105,6 +116,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   // Initial state
   agents: new Map(),
   outputBuffers: new Map(),
+  visibleAgentIds: [],
   listenersActive: false,
   unlistenFns: [],
   lastError: null,
@@ -157,6 +169,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             });
             return { outputBuffers: newBuffers };
           });
+
+          // Auto-add to visible if under max capacity
+          get().addToVisible(agent_id);
         }
       );
       unlistenFns.push(unlistenSpawned);
@@ -459,5 +474,33 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   clearError: () => {
     set({ lastError: null });
+  },
+
+  addToVisible: (agentId) => {
+    set((state) => {
+      // Don't add if already visible or at max capacity
+      if (
+        state.visibleAgentIds.includes(agentId) ||
+        state.visibleAgentIds.length >= MAX_VISIBLE_AGENTS
+      ) {
+        return state;
+      }
+      return { visibleAgentIds: [...state.visibleAgentIds, agentId] };
+    });
+  },
+
+  removeFromVisible: (agentId) => {
+    set((state) => ({
+      visibleAgentIds: state.visibleAgentIds.filter((id) => id !== agentId),
+    }));
+  },
+
+  toggleAgentVisibility: (agentId) => {
+    const state = get();
+    if (state.visibleAgentIds.includes(agentId)) {
+      get().removeFromVisible(agentId);
+    } else {
+      get().addToVisible(agentId);
+    }
   },
 }));

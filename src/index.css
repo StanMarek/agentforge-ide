@@ -27,3 +27,30 @@ body {
   min-width: 320px;
   min-height: 100vh;
 }
+
+/* Panel Resize Handle Styles */
+.resize-handle-horizontal {
+  width: 1px;
+  background-color: #3b4261;
+  transition: background-color 0.15s ease;
+  cursor: col-resize;
+  position: relative;
+}
+
+.resize-handle-horizontal:hover,
+.resize-handle-horizontal[data-resize-handle-active] {
+  background-color: #7aa2f7;
+}
+
+.resize-handle-vertical {
+  height: 1px;
+  background-color: #3b4261;
+  transition: background-color 0.15s ease;
+  cursor: row-resize;
+  position: relative;
+}
+
+.resize-handle-vertical:hover,
+.resize-handle-vertical[data-resize-handle-active] {
+  background-color: #7aa2f7;
+}
