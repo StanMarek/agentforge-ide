@@ -100,7 +100,8 @@ pub fn run() {
 
                     tracing::info!(count, "Agent cleanup complete, exiting application");
 
-                    // Exit the application - more reliable than window.close() after prevent_close()
+                    // Exit the application - using exit() instead of window.close() to avoid
+                    // triggering another CloseRequested event
                     app_handle.exit(0);
                 });
             }
