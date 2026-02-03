@@ -138,12 +138,18 @@ function AgentCreationForm({
     "w-full bg-[#1a1b26] border border-[#3b4261] rounded px-2 py-1.5 text-sm text-[#c0caf5] focus:border-[#7aa2f7] focus:outline-none";
   const labelClass = "block text-xs text-[#a9b1d6] mb-1";
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSpawn();
+  };
+
   return (
-    <div className="bg-[#24283b] border-b border-[#3b4261] p-3">
+    <form onSubmit={handleSubmit} className="bg-[#24283b] border-b border-[#3b4261] p-3">
       {/* Name input */}
       <div className="mb-3">
-        <label className={labelClass}>Name</label>
+        <label htmlFor="agent-name" className={labelClass}>Name</label>
         <input
+          id="agent-name"
           type="text"
           value={formData.name}
           onChange={(e) => onFormChange({ ...formData, name: e.target.value })}
@@ -155,8 +161,9 @@ function AgentCreationForm({
 
       {/* Model selector */}
       <div className="mb-3">
-        <label className={labelClass}>Model</label>
+        <label htmlFor="agent-model" className={labelClass}>Model</label>
         <select
+          id="agent-model"
           value={formData.model}
           onChange={(e) => onFormChange({ ...formData, model: e.target.value })}
           className={inputClass}
@@ -169,8 +176,9 @@ function AgentCreationForm({
 
       {/* Working directory input */}
       <div className="mb-3">
-        <label className={labelClass}>Working Directory</label>
+        <label htmlFor="agent-workdir" className={labelClass}>Working Directory</label>
         <input
+          id="agent-workdir"
           type="text"
           value={formData.workingDir}
           onChange={(e) => onFormChange({ ...formData, workingDir: e.target.value })}
@@ -182,19 +190,20 @@ function AgentCreationForm({
       {/* Action buttons */}
       <div className="flex gap-2">
         <button
+          type="button"
           onClick={onCancel}
           className="flex-1 px-2.5 py-1.5 text-xs font-medium bg-[#3b4261] text-[#c0caf5] rounded hover:bg-[#414868] transition-colors"
         >
           Cancel
         </button>
         <button
-          onClick={onSpawn}
+          type="submit"
           className="flex-1 px-2.5 py-1.5 text-xs font-medium bg-[#7aa2f7] text-[#1a1b26] rounded hover:bg-[#89b4fa] transition-colors"
         >
           Spawn
         </button>
       </div>
-    </div>
+    </form>
   );
 }
 
