@@ -20,8 +20,9 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::commands::{
     agent_commands::{
-        get_agent_status, list_agents, resize_agent_terminal, restart_agent, send_agent_input,
-        spawn_agent, stop_agent, stop_all_agents,
+        create_agent_slot, finalize_agent_spawn, get_agent_status, list_agents,
+        resize_agent_terminal, restart_agent, send_agent_input, spawn_agent, start_agent_output,
+        stop_agent, stop_all_agents,
     },
     git_commands::{git_commit, git_diff, git_stage, git_status, git_unstage},
     workspace_commands::{create_worktree, list_worktrees, remove_worktree},
@@ -81,7 +82,6 @@ pub fn run() {
                     return;
                 }
 
-                let window = window.clone();
                 let app_handle = window.app_handle().clone();
 
                 // Spawn async task for cleanup
@@ -96,13 +96,10 @@ pub fn run() {
                         .graceful_shutdown(Duration::from_secs(3))
                         .await;
 
-                    tracing::info!(count, "Agent cleanup complete, closing window");
+                    tracing::info!(count, "Agent cleanup complete, exiting application");
 
-                    // Now close the window - if this fails, force exit since cleanup succeeded
-                    if let Err(e) = window.close() {
-                        tracing::error!(error = %e, "Window close failed after cleanup, forcing exit");
-                        std::process::exit(0);
-                    }
+                    // Exit the application - more reliable than window.close() after prevent_close()
+                    app_handle.exit(0);
                 });
             }
         })
@@ -110,6 +107,8 @@ pub fn run() {
             greet,
             // Agent commands
             spawn_agent,
+            create_agent_slot,
+            finalize_agent_spawn,
             stop_agent,
             stop_all_agents,
             restart_agent,
@@ -117,6 +116,7 @@ pub fn run() {
             resize_agent_terminal,
             get_agent_status,
             list_agents,
+            start_agent_output,
             // Git commands
             git_status,
             git_diff,

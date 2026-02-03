@@ -89,6 +89,10 @@ export function AgentTerminal({ agentId, className = "" }: AgentTerminalProps) {
 
   // Get store actions
   const resizeTerminal = useAgentStore((state) => state.resizeTerminal);
+  const finalizeAgentSpawn = useAgentStore((state) => state.finalizeAgentSpawn);
+
+  // Track if agent spawn has been finalized for this terminal
+  const isSpawnFinalizedRef = useRef(false);
 
   // Get historical buffer (called once on mount effect)
   const historicalBuffer = useAgentOutputBuffer(agentId);
@@ -176,9 +180,6 @@ export function AgentTerminal({ agentId, className = "" }: AgentTerminalProps) {
       );
     }
 
-    // Initial fit
-    fitAddon.fit();
-
     // Set up input handler - forward keystrokes to backend PTY
     const inputDisposable = terminal.onData((data) => {
       if (isMountedRef.current) {
@@ -202,11 +203,6 @@ export function AgentTerminal({ agentId, className = "" }: AgentTerminalProps) {
       }
     });
 
-    // Write historical buffer if available
-    if (historicalBuffer && historicalBuffer.length > 0) {
-      terminal.write(historicalBuffer);
-    }
-
     // Set up ResizeObserver for auto-fit
     const resizeObserver = new ResizeObserver(() => {
       // Use requestAnimationFrame to batch resize operations
@@ -215,20 +211,88 @@ export function AgentTerminal({ agentId, className = "" }: AgentTerminalProps) {
     resizeObserverRef.current = resizeObserver;
     resizeObserver.observe(container);
 
-    // Initial resize notification to backend
-    const { cols, rows } = terminal;
-    resizeTerminal(agentId, { cols, rows }).catch((err) => {
-      if (isMountedRef.current) {
-        console.error(
-          `[AgentTerminal] Failed to set initial terminal size for ${agentId}:`,
-          err
-        );
-        // Visual feedback for initial resize failure
-        terminal.write(
-          `\r\n\x1b[33m[Resize warning: terminal size may be out of sync]\x1b[0m\r\n`
-        );
+    // Wait for layout stability: dimensions stable across 2 consecutive frames
+    const waitForStableLayout = (): Promise<void> => {
+      return new Promise((resolve) => {
+        let lastWidth = 0;
+        let lastHeight = 0;
+        let stableCount = 0;
+
+        const checkStability = () => {
+          if (!isMountedRef.current || !containerRef.current) {
+            resolve();
+            return;
+          }
+
+          const { clientWidth, clientHeight } = containerRef.current;
+
+          if (
+            clientWidth === lastWidth &&
+            clientHeight === lastHeight &&
+            clientWidth > 0 &&
+            clientHeight > 0
+          ) {
+            stableCount++;
+            if (stableCount >= 2) {
+              resolve();
+              return;
+            }
+          } else {
+            stableCount = 0;
+          }
+
+          lastWidth = clientWidth;
+          lastHeight = clientHeight;
+          requestAnimationFrame(checkStability);
+        };
+
+        requestAnimationFrame(checkStability);
+      });
+    };
+
+    // Initialize terminal after layout is stable
+    const initTerminal = async () => {
+      if (!isMountedRef.current) return;
+
+      await waitForStableLayout();
+      if (!isMountedRef.current) return;
+
+      const fitAddon = fitAddonRef.current;
+      const terminal = terminalRef.current;
+
+      if (!fitAddon || !terminal) {
+        console.error("[AgentTerminal] Terminal or FitAddon not available");
+        return;
       }
-    });
+
+      try {
+        fitAddon.fit();
+        const { cols, rows } = terminal;
+        console.log(
+          `[AgentTerminal] Finalizing spawn with ${cols}x${rows} for ${agentId}`
+        );
+
+        // Write historical buffer if any (shouldn't be any for fresh agents)
+        if (historicalBuffer && historicalBuffer.length > 0) {
+          terminal.write(historicalBuffer);
+        }
+
+        // Finalize the agent spawn with actual terminal dimensions.
+        // This creates the PTY and spawns the process with correct size.
+        // Output streaming starts automatically after spawn.
+        if (!isSpawnFinalizedRef.current) {
+          isSpawnFinalizedRef.current = true;
+          await finalizeAgentSpawn(agentId, cols, rows);
+          console.log(`[AgentTerminal] Agent spawn finalized for ${agentId}`);
+        }
+      } catch (err) {
+        if (isMountedRef.current) {
+          console.error(`[AgentTerminal] Init error for ${agentId}:`, err);
+        }
+      }
+    };
+
+    initTerminal();
 
     // Cleanup on unmount
     return () => {
@@ -269,7 +333,7 @@ export function AgentTerminal({ agentId, className = "" }: AgentTerminalProps) {
     };
     // Note: historicalBuffer excluded from deps intentionally - only want to write on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentId, handleResize, resizeTerminal]);
+  }, [agentId, handleResize, finalizeAgentSpawn]);
 
   // Subscribe to real-time output
   useAgentOutput(agentId, (data) => {
@@ -282,7 +346,7 @@ export function AgentTerminal({ agentId, className = "" }: AgentTerminalProps) {
   return (
     <div
       ref={containerRef}
-      className={`w-full h-full ${className}`}
+      className={`w-full h-full overflow-hidden ${className}`}
       style={{ backgroundColor: TOKYO_NIGHT_THEME.background }}
     />
   );

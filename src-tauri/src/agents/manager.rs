@@ -223,6 +223,8 @@ pub struct AgentConfig {
 }
 
 fn default_terminal_size() -> (u16, u16) {
+    // Default size - will be overridden by finalize_agent_spawn with actual terminal dimensions.
+    // This is only used if the agent is spawned directly (not via two-phase spawn).
     (120, 40)
 }
 
@@ -344,11 +346,166 @@ impl AgentManager {
             }
         }
 
-        // Start output reader task
-        self.start_output_reader(id, pty_handle);
+        // Start output reader immediately - dimensions are correct from spawn
+        self.start_output_reader(id, Arc::clone(&pty_handle));
 
         tracing::info!(agent_id = %id, name = %name, "Agent spawned with PTY");
         Ok(id)
+    }
+
+    /// Create an agent slot without spawning the process yet.
+    ///
+    /// Returns the agent ID. Call `finalize_agent_spawn()` to actually spawn the process.
+    /// This allows the frontend terminal to mount and determine its actual dimensions
+    /// before the PTY is created, ensuring Claude Code starts with correct terminal size.
+    pub async fn create_agent_slot(&self, name: String, config: AgentConfig) -> Uuid {
+        let id = Uuid::new_v4();
+        let session = Session::new(id, name.clone());
+
+        let handle = AgentHandle {
+            id,
+            name: name.clone(),
+            status: AgentStatus::Starting, // Not yet running, waiting for finalize
+            session,
+            process: None,     // No process yet
+            pty_master: None,  // No PTY yet
+            claude_session_id: None,
+            worktree_path: Some(config.working_dir.clone()),
+            created_at: Utc::now(),
+            config,
+        };
+
+        {
+            let mut agents = self.agents.write().await;
+            agents.insert(id, handle);
+        }
+
+        // Emit agent:spawned event so frontend can render terminal
+        // (process not actually running yet - terminal will call finalize)
+        {
+            let handle_guard = self.app_handle.read().await;
+            if let Some(ref handle) = *handle_guard {
+                use tauri::Emitter;
+                if let Err(e) = handle.emit(
+                    "agent:spawned",
+                    AgentSpawnedPayload {
+                        agent_id: id,
+                        name: name.clone(),
+                    },
+                ) {
+                    tracing::warn!(agent_id = %id, error = %e, "Failed to emit agent:spawned event");
+                }
+            }
+        }
+
+        tracing::info!(agent_id = %id, name = %name, "Agent slot created (awaiting finalize)");
+        id
+    }
+
+    /// Finalize agent spawn with actual terminal dimensions.
+    ///
+    /// Creates PTY with correct size and spawns the process.
+    /// Called by frontend after terminal component mounts and determines its actual size.
+    pub async fn finalize_agent_spawn(
+        &self,
+        id: Uuid,
+        terminal_size: (u16, u16),
+    ) -> Result<(), AgentError> {
+        // Get agent config and verify it's in Starting state
+        let config = {
+            let agents = self.agents.read().await;
+            let agent = agents.get(&id).ok_or(AgentError::NotFound(id))?;
+
+            if agent.process.is_some() {
+                return Err(AgentError::SpawnFailed(
+                    "Agent already has a running process".to_string(),
+                ));
+            }
+
+            if !matches!(agent.status, AgentStatus::Starting) {
+                return Err(AgentError::SpawnFailed(format!(
+                    "Agent is in unexpected state: {:?}",
+                    agent.status
+                )));
+            }
+
+            agent.config.clone()
+        };
+
+        tracing::info!(
+            agent_id = %id,
+            cols = terminal_size.0,
+            rows = terminal_size.1,
+            "Finalizing agent spawn with terminal dimensions"
+        );
+
+        // Create PTY with the actual terminal dimensions
+        let pty_system = native_pty_system();
+        let pty_pair = pty_system
+            .openpty(PtySize {
+                rows: terminal_size.1,
+                cols: terminal_size.0,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(|e| AgentError::PtyError(e.to_string()))?;
+
+        // Build Claude Code command
+        let cmd = Self::build_claude_command(&config);
+
+        // Spawn child process in PTY slave
+        let child = pty_pair
+            .slave
+            .spawn_command(cmd)
+            .map_err(|e| AgentError::SpawnFailed(e.to_string()))?;
+
+        // Explicitly drop the slave - keeping it open can prevent the child from receiving EOF
+        drop(pty_pair.slave);
+
+        // Wrap PTY master and child for thread-safe access
+        let pty_handle = Arc::new(PtyHandle::new(pty_pair.master).map_err(AgentError::PtyError)?);
+        let child_handle = Arc::new(ChildHandle::new(child));
+
+        // Update agent with process and PTY handles
+        {
+            let mut agents = self.agents.write().await;
+            if let Some(agent) = agents.get_mut(&id) {
+                agent.status = AgentStatus::Running;
+                agent.process = Some(child_handle);
+                agent.pty_master = Some(Arc::clone(&pty_handle));
+            } else {
+                return Err(AgentError::NotFound(id));
+            }
+        }
+
+        // Start output reader immediately - dimensions are correct from the start
+        self.start_output_reader(id, pty_handle);
+
+        tracing::info!(agent_id = %id, "Agent spawn finalized, process running");
+        Ok(())
+    }
+
+    /// Start streaming output for an agent.
+    ///
+    /// Called by frontend when terminal is ready to receive data.
+    /// This solves the race condition where PTY output was buffered
+    /// before the terminal component mounted and sized correctly.
+    pub async fn start_agent_output(&self, id: Uuid) -> Result<(), AgentError> {
+        let agents = self.agents.read().await;
+        let agent = agents.get(&id).ok_or(AgentError::NotFound(id))?;
+
+        if let Some(ref pty_handle) = agent.pty_master {
+            // Drop the read lock before starting the output reader
+            // to avoid holding the lock during the async operation
+            let pty_handle = Arc::clone(pty_handle);
+            drop(agents);
+
+            self.start_output_reader(id, pty_handle);
+            tracing::info!(agent_id = %id, "Started output streaming for agent");
+            Ok(())
+        } else {
+            Err(AgentError::PtyError("No PTY available".to_string()))
+        }
     }
 
     /// Build the Claude Code command with configured options.

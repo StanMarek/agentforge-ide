@@ -212,8 +212,8 @@ function AgentCreationForm({
  */
 export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
   const agents = useAgentStore((state) => state.agents);
+  const createAgentSlot = useAgentStore((state) => state.createAgentSlot);
   const visibleAgentIds = useAgentStore((state) => state.visibleAgentIds);
-  const spawnAgent = useAgentStore((state) => state.spawnAgent);
 
   // Form state
   const [showForm, setShowForm] = useState(false);
@@ -235,10 +235,14 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
   const handleSpawn = () => {
     const timestamp = new Date().toISOString().slice(11, 19).replace(/:/g, "");
     const name = formData.name.trim() || `Agent-${timestamp}`;
-    // Let errors propagate to store's lastError handling (displays error toast)
-    spawnAgent(name, {
+
+    // Create agent slot - terminal will call finalize_agent_spawn with actual dimensions.
+    // This two-phase spawn ensures Claude Code starts with correct terminal size
+    // and avoids rendering issues from cursor-positioned TUI content.
+    createAgentSlot(name, {
       working_dir: formData.workingDir || ".",
       model: formData.model,
+      // terminal_size is not needed here - terminal will provide actual dimensions
     });
     // Reset form
     setShowForm(false);
