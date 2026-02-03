@@ -3,17 +3,16 @@
  */
 
 export type {
+  ProjectId,
+  WorktreeId,
   AgentId,
+  ProjectInfo,
+  WorktreeStatus,
+  WorktreeInfo,
   AgentStatus,
-  AgentSpawnedPayload,
-  AgentOutputPayload,
-  AgentStoppedPayload,
-  AgentRestartedPayload,
-  AgentConfig,
   AgentInfo,
-  SpawnResponse,
-  StopFailure,
-  StopAllResponse,
-  RestartResponse,
-  TerminalSize,
-} from "./agent";
+  RequirementsStatus,
+  GitStatus,
+  AgentSpawnedPayload,
+  AgentStoppedPayload,
+} from "./project";

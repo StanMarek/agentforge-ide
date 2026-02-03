@@ -1,9 +1,8 @@
 //! Workspace management module.
 //!
-//! Handles git worktree operations for isolated agent workspaces.
+//! Contains utilities for git worktree operations.
+//! Main state management moved to state.rs (Project, ManagedWorktree).
 
-pub mod types;
 pub mod worktree;
 
-pub use types::{WorkspaceInfo, WorktreeState};
 pub use worktree::WorktreeManager;

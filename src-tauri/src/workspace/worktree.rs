@@ -1,15 +1,14 @@
-//! Git worktree management.
+//! Git worktree management utilities.
 //!
-//! Provides functionality for creating and managing git worktrees,
-//! allowing agents to work in isolated workspaces.
+//! Provides low-level functionality for creating and managing git worktrees.
+//! Higher-level managed worktree operations are in workspace_commands.rs.
 
 use std::path::PathBuf;
 use std::process::Stdio;
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tokio::process::Command;
-
-use crate::commands::workspace_commands::WorktreeInfo;
 
 /// Errors that can occur during worktree operations.
 #[derive(Debug, Error)]
@@ -30,6 +29,14 @@ pub enum WorktreeError {
     IoError(#[from] std::io::Error),
 }
 
+/// Basic worktree info from git worktree list.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitWorktreeInfo {
+    pub path: String,
+    pub branch: String,
+    pub is_main: bool,
+}
+
 /// Manages git worktrees for a repository.
 #[derive(Debug)]
 pub struct WorktreeManager {
@@ -47,7 +54,7 @@ impl WorktreeManager {
     }
 
     /// List all worktrees in the repository.
-    pub async fn list(&self) -> Result<Vec<WorktreeInfo>, WorktreeError> {
+    pub async fn list(&self) -> Result<Vec<GitWorktreeInfo>, WorktreeError> {
         let output = Command::new("git")
             .args(["worktree", "list", "--porcelain"])
             .current_dir(&self.repo_path)
@@ -67,7 +74,11 @@ impl WorktreeManager {
     }
 
     /// Create a new worktree for a branch.
-    pub async fn create(&self, branch: &str, path: &str) -> Result<WorktreeInfo, WorktreeError> {
+    pub async fn create(
+        &self,
+        branch: &str,
+        path: &str,
+    ) -> Result<GitWorktreeInfo, WorktreeError> {
         let output = Command::new("git")
             .args(["worktree", "add", path, branch])
             .current_dir(&self.repo_path)
@@ -84,7 +95,7 @@ impl WorktreeManager {
             return Err(WorktreeError::GitError(stderr.to_string()));
         }
 
-        Ok(WorktreeInfo {
+        Ok(GitWorktreeInfo {
             path: path.to_string(),
             branch: branch.to_string(),
             is_main: false,
@@ -114,7 +125,7 @@ impl WorktreeManager {
 }
 
 /// Parse the output of `git worktree list --porcelain`.
-fn parse_worktree_list(output: &str) -> Vec<WorktreeInfo> {
+fn parse_worktree_list(output: &str) -> Vec<GitWorktreeInfo> {
     let mut worktrees = Vec::new();
     let mut current_path: Option<String> = None;
     let mut current_branch: Option<String> = None;
@@ -124,14 +135,14 @@ fn parse_worktree_list(output: &str) -> Vec<WorktreeInfo> {
         if line.starts_with("worktree ") {
             // Save previous worktree if any
             if let (Some(path), Some(branch)) = (current_path.take(), current_branch.take()) {
-                worktrees.push(WorktreeInfo {
+                worktrees.push(GitWorktreeInfo {
                     path,
                     branch,
                     is_main: is_first,
                 });
                 is_first = false;
             }
-            current_path = Some(line.strip_prefix("worktree ").unwrap().to_string());
+            current_path = Some(line.strip_prefix("worktree ").unwrap_or("").to_string());
         } else if line.starts_with("branch ") {
             let branch = line
                 .strip_prefix("branch refs/heads/")
@@ -148,7 +159,7 @@ fn parse_worktree_list(output: &str) -> Vec<WorktreeInfo> {
 
     // Don't forget the last one
     if let (Some(path), Some(branch)) = (current_path, current_branch) {
-        worktrees.push(WorktreeInfo {
+        worktrees.push(GitWorktreeInfo {
             path,
             branch,
             is_main: is_first,
