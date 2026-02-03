@@ -81,7 +81,6 @@ pub fn run() {
                     return;
                 }
 
-                let window = window.clone();
                 let app_handle = window.app_handle().clone();
 
                 // Spawn async task for cleanup
@@ -96,13 +95,11 @@ pub fn run() {
                         .graceful_shutdown(Duration::from_secs(3))
                         .await;
 
-                    tracing::info!(count, "Agent cleanup complete, closing window");
+                    tracing::info!(count, "Agent cleanup complete, exiting application");
 
-                    // Now close the window - if this fails, force exit since cleanup succeeded
-                    if let Err(e) = window.close() {
-                        tracing::error!(error = %e, "Window close failed after cleanup, forcing exit");
-                        std::process::exit(0);
-                    }
+                    // Exit the application - using exit() instead of window.close() to avoid
+                    // triggering another CloseRequested event
+                    app_handle.exit(0);
                 });
             }
         })
