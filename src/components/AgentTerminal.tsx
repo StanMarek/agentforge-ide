@@ -116,10 +116,16 @@ export function AgentTerminal({ agentId, className = "" }: AgentTerminalProps) {
         if (isMountedRef.current && terminal) {
           const { cols, rows } = terminal;
           resizeTerminal(agentId, { cols, rows }).catch((err) => {
-            console.error(
-              `[AgentTerminal] Failed to resize terminal for ${agentId}:`,
-              err
-            );
+            if (isMountedRef.current) {
+              console.error(
+                `[AgentTerminal] Failed to resize terminal for ${agentId}:`,
+                err
+              );
+              // Visual feedback: warn user that terminal size may be out of sync
+              terminal.write(
+                `\r\n\x1b[33m[Resize warning: terminal size may be out of sync]\x1b[0m\r\n`
+              );
+            }
           });
         }
       }, RESIZE_DEBOUNCE_MS);
@@ -173,6 +179,29 @@ export function AgentTerminal({ agentId, className = "" }: AgentTerminalProps) {
     // Initial fit
     fitAddon.fit();
 
+    // Set up input handler - forward keystrokes to backend PTY
+    const inputDisposable = terminal.onData((data) => {
+      if (isMountedRef.current) {
+        // Use getState() to avoid stale closure issues
+        useAgentStore
+          .getState()
+          .sendInput(agentId, data)
+          .catch((err) => {
+            // Only log and show feedback if still mounted (avoid race condition)
+            if (isMountedRef.current) {
+              console.error(
+                `[AgentTerminal] Failed to send input for ${agentId}:`,
+                err
+              );
+              // Visual feedback: show error in terminal so user knows input was lost
+              terminal.write(
+                `\r\n\x1b[31m[Input error: ${err instanceof Error ? err.message : "connection lost"}]\x1b[0m\r\n`
+              );
+            }
+          });
+      }
+    });
+
     // Write historical buffer if available
     if (historicalBuffer && historicalBuffer.length > 0) {
       terminal.write(historicalBuffer);
@@ -189,15 +218,24 @@ export function AgentTerminal({ agentId, className = "" }: AgentTerminalProps) {
     // Initial resize notification to backend
     const { cols, rows } = terminal;
     resizeTerminal(agentId, { cols, rows }).catch((err) => {
-      console.error(
-        `[AgentTerminal] Failed to set initial terminal size for ${agentId}:`,
-        err
-      );
+      if (isMountedRef.current) {
+        console.error(
+          `[AgentTerminal] Failed to set initial terminal size for ${agentId}:`,
+          err
+        );
+        // Visual feedback for initial resize failure
+        terminal.write(
+          `\r\n\x1b[33m[Resize warning: terminal size may be out of sync]\x1b[0m\r\n`
+        );
+      }
     });
 
     // Cleanup on unmount
     return () => {
       isMountedRef.current = false;
+
+      // Dispose input handler
+      inputDisposable.dispose();
 
       // Clear resize timeout
       if (resizeTimeoutRef.current) {
