@@ -2,6 +2,7 @@
  * ProjectHeader - Shows project info or "Open Project" prompt.
  */
 
+import { open } from "@tauri-apps/plugin-dialog";
 import { useProjectStore } from "../../stores/projectStore";
 
 export function ProjectHeader() {
@@ -11,15 +12,19 @@ export function ProjectHeader() {
   const requirements = useProjectStore((state) => state.requirements);
 
   const handleOpenProject = async () => {
-    // In a real app, this would open a file dialog
-    // For now, prompt for path
-    const path = prompt("Enter project path:");
-    if (path) {
-      try {
+    try {
+      // Open a folder picker dialog
+      const path = await open({
+        directory: true,
+        multiple: false,
+        title: "Select a Git Repository",
+      });
+
+      if (path && typeof path === "string") {
         await openProject(path);
-      } catch (err) {
-        console.error("Failed to open project:", err);
       }
+    } catch (err) {
+      console.error("Failed to open project:", err);
     }
   };
 
