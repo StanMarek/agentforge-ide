@@ -85,6 +85,12 @@ export interface RestartResponse {
   new_id: AgentId;
 }
 
+/** Response from create_agent_slot command */
+export interface CreateSlotResponse {
+  id: AgentId;
+  name: string;
+}
+
 /** Terminal size dimensions */
 export interface TerminalSize {
   cols: number;

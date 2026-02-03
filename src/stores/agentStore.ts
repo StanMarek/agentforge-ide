@@ -21,6 +21,7 @@ import type {
   SpawnResponse,
   StopAllResponse,
   RestartResponse,
+  CreateSlotResponse,
   TerminalSize,
 } from "../types/agent";
 
@@ -62,8 +63,19 @@ interface AgentActions {
   setupEventListeners: () => Promise<void>;
   /** Clean up event listeners */
   cleanupEventListeners: () => void;
-  /** Spawn a new agent */
+  /** Spawn a new agent (direct spawn - for backward compatibility) */
   spawnAgent: (name: string, config: AgentConfig) => Promise<SpawnResponse>;
+  /** Create an agent slot without spawning process (two-phase spawn step 1) */
+  createAgentSlot: (
+    name: string,
+    config: AgentConfig
+  ) => Promise<CreateSlotResponse>;
+  /** Finalize agent spawn with actual terminal dimensions (two-phase spawn step 2) */
+  finalizeAgentSpawn: (
+    agentId: AgentId,
+    cols: number,
+    rows: number
+  ) => Promise<void>;
   /** Stop an agent */
   stopAgent: (agentId: AgentId) => Promise<void>;
   /** Stop all agents */
@@ -74,6 +86,8 @@ interface AgentActions {
   sendInput: (agentId: AgentId, input: string) => Promise<void>;
   /** Resize an agent's terminal */
   resizeTerminal: (agentId: AgentId, size: TerminalSize) => Promise<void>;
+  /** Start output streaming for an agent (call when terminal is ready) */
+  startAgentOutput: (agentId: AgentId) => Promise<void>;
   /** Get agent status */
   getAgentStatus: (agentId: AgentId) => Promise<AgentStatus>;
   /** Refresh agents list from backend */
@@ -362,6 +376,36 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     }
   },
 
+  createAgentSlot: async (name, config) => {
+    try {
+      const response = await invoke<CreateSlotResponse>("create_agent_slot", {
+        name,
+        config,
+      });
+      return response;
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to create agent slot";
+      set({ lastError: errorMessage });
+      throw err;
+    }
+  },
+
+  finalizeAgentSpawn: async (agentId, cols, rows) => {
+    try {
+      await invoke("finalize_agent_spawn", {
+        id: agentId,
+        cols,
+        rows,
+      });
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to finalize agent spawn";
+      set({ lastError: errorMessage });
+      throw err;
+    }
+  },
+
   stopAgent: async (agentId) => {
     try {
       await invoke("stop_agent", { id: agentId });
@@ -420,6 +464,17 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : "Failed to resize terminal";
+      set({ lastError: errorMessage });
+      throw err;
+    }
+  },
+
+  startAgentOutput: async (agentId) => {
+    try {
+      await invoke("start_agent_output", { id: agentId });
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to start output streaming";
       set({ lastError: errorMessage });
       throw err;
     }
