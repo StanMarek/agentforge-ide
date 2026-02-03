@@ -284,12 +284,27 @@ pub async fn open_worktree_terminal(
         .await
         .ok_or_else(|| format!("Worktree not found: {worktree_id}"))?;
 
+    let worktree_path = worktree.path.to_str().unwrap_or(".");
+
     // Open Ghostty in the worktree directory
-    Command::new("ghostty")
-        .arg("-d")
-        .arg(worktree.path.to_str().unwrap_or("."))
-        .spawn()
-        .map_err(|e| format!("Failed to open Ghostty: {e}"))?;
+    // On macOS, use `open -na Ghostty.app`
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .args(["-na", "Ghostty.app", "--args", "--working-directory", worktree_path])
+            .spawn()
+            .map_err(|e| format!("Failed to open Ghostty: {e}"))?;
+    }
+
+    // On other platforms, use the ghostty CLI directly
+    #[cfg(not(target_os = "macos"))]
+    {
+        Command::new("ghostty")
+            .arg("-d")
+            .arg(worktree_path)
+            .spawn()
+            .map_err(|e| format!("Failed to open Ghostty: {e}"))?;
+    }
 
     tracing::info!(worktree_id = %worktree_id, "Opened terminal for worktree");
 

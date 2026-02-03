@@ -18,12 +18,14 @@ tauri = { version = "2", features = [] }
 tauri-plugin-shell = "2"
 tauri-plugin-store = "2"
 tauri-plugin-fs = "2"
+tauri-plugin-dialog = "2"
 
 # Async runtime
 tokio = { version = "1", features = ["full"] }
 
 # Shell command escaping
 shell-escape = "0.1"
+shellexpand = "3"
 
 # Serialization
 serde = { version = "1", features = ["derive"] }

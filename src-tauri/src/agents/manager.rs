@@ -161,16 +161,48 @@ impl AgentManager {
 
     /// Check if Ghostty is available on the system.
     pub async fn check_ghostty_available() -> Result<(), AgentError> {
-        let output = Command::new("which")
-            .arg("ghostty")
-            .output()
-            .await
-            .map_err(|e| AgentError::SpawnFailed(e.to_string()))?;
+        // On macOS, check for the app bundle
+        #[cfg(target_os = "macos")]
+        {
+            let output = Command::new("mdfind")
+                .args(["kMDItemCFBundleIdentifier", "=", "com.mitchellh.ghostty"])
+                .output()
+                .await
+                .map_err(|e| AgentError::SpawnFailed(e.to_string()))?;
 
-        if !output.status.success() {
+            if output.status.success() && !output.stdout.is_empty() {
+                return Ok(());
+            }
+
+            // Fallback: check common paths
+            let common_paths = [
+                "/Applications/Ghostty.app",
+                "~/Applications/Ghostty.app",
+            ];
+            for path in common_paths {
+                let expanded = shellexpand::tilde(path);
+                if std::path::Path::new(expanded.as_ref()).exists() {
+                    return Ok(());
+                }
+            }
+
             return Err(AgentError::GhosttyNotFound);
         }
-        Ok(())
+
+        // On other platforms, check PATH
+        #[cfg(not(target_os = "macos"))]
+        {
+            let output = Command::new("which")
+                .arg("ghostty")
+                .output()
+                .await
+                .map_err(|e| AgentError::SpawnFailed(e.to_string()))?;
+
+            if !output.status.success() {
+                return Err(AgentError::GhosttyNotFound);
+            }
+            Ok(())
+        }
     }
 
     /// Check if Claude Code CLI is available on the system.
@@ -207,9 +239,10 @@ impl AgentManager {
         let claude_args = Self::build_claude_args(&config);
 
         // Build the full command to run in Ghostty
-        // Format: cd /path && claude [args]
+        // Format: cd /path && claude [args]; exec $SHELL
+        // The `exec $SHELL` keeps the terminal open after Claude exits
         let full_command = format!(
-            "cd {} && claude {}",
+            "cd {} && claude {}; exec $SHELL",
             shell_escape::escape(worktree_path.display().to_string().into()),
             claude_args
         );
@@ -222,7 +255,15 @@ impl AgentManager {
         );
 
         // Spawn Ghostty with the command
-        // Using -e flag to execute a command in the new window
+        // On macOS, use `open -na Ghostty.app` since the CLI doesn't support terminal mode
+        #[cfg(target_os = "macos")]
+        let child = Command::new("open")
+            .args(["-na", "Ghostty.app", "--args", "-e", "sh", "-c", &full_command])
+            .spawn()
+            .map_err(|e| AgentError::SpawnFailed(format!("Failed to spawn Ghostty: {e}")))?;
+
+        // On other platforms, use the ghostty CLI directly
+        #[cfg(not(target_os = "macos"))]
         let child = Command::new("ghostty")
             .arg("-e")
             .arg("sh")
