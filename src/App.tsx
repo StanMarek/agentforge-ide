@@ -1,27 +1,46 @@
 /**
- * Main application component with resizable panel layout.
+ * Main application component with worktree-centric layout.
  *
  * Layout structure:
- * - Left sidebar: OrchestratorPanel (agent list & controls)
- * - Main area: AgentTerminalGrid (dynamic terminal grid)
+ * - Left sidebar: Project header, worktree list, actions
+ * - Main area: Code review / Diff viewer
  *
  * Uses react-resizable-panels for smooth resizing with localStorage persistence.
  */
 
+import { useEffect } from "react";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
-import { useTauriEvents } from "./hooks/useTauriEvents";
-import { useAgentStore } from "./stores/agentStore";
-import { OrchestratorPanel } from "./components/OrchestratorPanel";
-import { AgentTerminalGrid } from "./components/AgentTerminalGrid";
+import { useProjectStore } from "./stores/projectStore";
+import { Sidebar } from "./components/Sidebar";
+import { CodeReview } from "./components/CodeReview";
 
 function App() {
-  // Set up Tauri event listeners on mount
-  useTauriEvents();
+  // Set up event listeners and check requirements on mount
+  const setupEventListeners = useProjectStore(
+    (state) => state.setupEventListeners
+  );
+  const cleanupEventListeners = useProjectStore(
+    (state) => state.cleanupEventListeners
+  );
+  const checkRequirements = useProjectStore((state) => state.checkRequirements);
+  const getProject = useProjectStore((state) => state.getProject);
+  const lastError = useProjectStore((state) => state.lastError);
+  const clearError = useProjectStore((state) => state.clearError);
 
-  // Subscribe to agent store state
-  const visibleAgentIds = useAgentStore((state) => state.visibleAgentIds);
-  const lastError = useAgentStore((state) => state.lastError);
-  const clearError = useAgentStore((state) => state.clearError);
+  useEffect(() => {
+    // Initialize
+    const init = async () => {
+      await setupEventListeners();
+      await checkRequirements();
+      await getProject(); // Restore project if any
+    };
+    init();
+
+    // Cleanup on unmount
+    return () => {
+      cleanupEventListeners();
+    };
+  }, [setupEventListeners, cleanupEventListeners, checkRequirements, getProject]);
 
   return (
     <main className="h-screen w-screen bg-[#0f0f14] overflow-hidden">
@@ -41,7 +60,9 @@ function App() {
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-[#f7768e]">Error</p>
-              <p className="text-xs text-[#a9b1d6] mt-1 break-words">{lastError}</p>
+              <p className="text-xs text-[#a9b1d6] mt-1 break-words">
+                {lastError}
+              </p>
             </div>
             <button
               onClick={clearError}
@@ -63,22 +84,22 @@ function App() {
 
       {/* Main panel layout */}
       <PanelGroup direction="horizontal" autoSaveId="agentforge-main">
-        {/* Orchestrator sidebar */}
+        {/* Sidebar */}
         <Panel
-          id="orchestrator"
+          id="sidebar"
           defaultSize={20}
           minSize={15}
-          maxSize={30}
+          maxSize={35}
           order={1}
         >
-          <OrchestratorPanel />
+          <Sidebar />
         </Panel>
 
         <PanelResizeHandle className="resize-handle-horizontal" />
 
-        {/* Terminal grid area */}
-        <Panel id="terminals" order={2}>
-          <AgentTerminalGrid agentIds={visibleAgentIds} />
+        {/* Main content area */}
+        <Panel id="main" order={2}>
+          <CodeReview />
         </Panel>
       </PanelGroup>
     </main>

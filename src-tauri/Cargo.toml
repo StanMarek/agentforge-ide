@@ -22,8 +22,8 @@ tauri-plugin-fs = "2"
 # Async runtime
 tokio = { version = "1", features = ["full"] }
 
-# PTY management for terminal emulation
-portable-pty = "0.8"
+# Shell command escaping
+shell-escape = "0.1"
 
 # Serialization
 serde = { version = "1", features = ["derive"] }

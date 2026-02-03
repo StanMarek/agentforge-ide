@@ -26,12 +26,15 @@ The research reveals a significant gap in the tooling landscape:
 | Component | Recommended | Rationale |
 |-----------|-------------|-----------|
 | **Desktop Framework** | Tauri 2.0 | 5-6x less memory than Electron, 90% smaller bundles, Rust backend |
-| **Frontend** | React + xterm.js | Rich ecosystem, familiar to most developers, excellent terminal emulation |
-| **Terminal Library** | xterm.js (frontend) + portable-pty (backend) | Battle-tested, cross-platform PTY management |
+| **Frontend** | React | Rich ecosystem, familiar to most developers |
+| **Terminal** | Ghostty (external) | Native terminal performance, no rendering issues, user can interact naturally |
 | **Async Runtime** | Tokio | Industry standard, work-stealing scheduler, massive ecosystem |
 | **IPC** | Tauri commands + events | Built-in, type-safe, optimized for streaming |
-| **Process Management** | tokio::process + tauri-plugin-shell | Async subprocess spawning, signal handling |
+| **Process Management** | tokio::process | Async subprocess spawning, signal handling |
 | **State Management** | Zustand (frontend) + Rust State (backend) | Simple, performant, type-safe |
+
+> **Note**: Original plan used xterm.js + portable-pty for embedded terminals. This was replaced with
+> external Ghostty spawning for better performance and user experience. See Architecture Note below.
 
 ### Why Tauri over Alternatives
 
@@ -1400,27 +1403,25 @@ pub enum WorktreeError {
 - [x] Build agent list/status sidebar
 - [x] Implement terminal resizing
 
-### Week 7-8: Polish & Testing
-- [ ] Add session persistence (save/restore agent configs)
-- [ ] Implement keyboard shortcuts
-- [ ] Error handling and user feedback
-- [ ] Cross-platform testing (macOS, Linux, Windows)
-- [ ] Performance optimization
+### Week 7-8: Architecture Pivot (Worktree-Centric Design)
+- [x] Remove xterm.js and embedded terminals
+- [x] Implement Ghostty spawning for agents
+- [x] Create Project and ManagedWorktree data models
+- [x] Build worktree-centric sidebar UI
+- [x] Add requirements checking (Ghostty, Claude CLI)
 
-### Week 9-10: Git Integration
-- [ ] Implement Git status monitoring (modified, staged, untracked files)
-- [ ] Create Git panel UI with file tree and change indicators
-- [ ] Add branch display per agent/worktree
-- [ ] Implement real-time file watching for git status updates
-- [ ] Add diff viewer for changed files
-- [ ] Commit history timeline view
-- [ ] Quick actions (stage, unstage, discard, commit)
-- [ ] Branch switching and creation UI
+### Week 9-10: Code Review & Git Integration
+- [x] Implement Git status monitoring (modified, staged, untracked files)
+- [x] Create DiffViewer with file tree and change indicators
+- [x] Add branch display per worktree
+- [x] Implement polling-based git status updates
+- [x] Add diff viewer with syntax highlighting
+- [x] Quick actions (stage, unstage, commit)
+- [x] Worktree merge functionality
 
-### Stretch Goals (if time permits)
-- [ ] Basic Claude Code session resumption (`--resume`)
-- [ ] Dark/light theme toggle
-- [ ] Inline diff annotations in terminal output
+### Completed Stretch Goals
+- [x] Basic Claude Code session resumption (`--resume` flag support)
+- [x] Worktree merge back to base branch
 
 ---
 
@@ -2358,17 +2359,29 @@ agentforge/
 
 ## Success Criteria
 
-Phase 1 is complete when:
-1. ✅ User can spawn multiple Claude Code agents from the UI
-2. ✅ Each agent runs in isolated terminal with full I/O
-3. ✅ User can view all agents simultaneously in split-pane layout
-4. ✅ Agents persist across app restarts (config only, not sessions)
-5. ✅ Application runs on macOS and Linux
-6. ✅ Memory usage stays under 200MB with 4 active agents
+Phase 1 is complete when (Updated for Worktree-Centric Architecture):
+1. ✅ User can open a git repository as a project
+2. ✅ User can create managed worktrees with branch names
+3. ✅ User can spawn Claude Code agents in external Ghostty terminals
+4. ✅ Agents are linked to worktrees for isolated work
+5. ✅ Application runs on macOS (Tauri handles cross-platform)
+6. ✅ Memory usage significantly reduced (no embedded terminals)
 7. ✅ Startup time under 1 second
-8. ✅ Git panel shows current branch, modified/staged/untracked files
+8. ✅ DiffViewer shows modified/staged/untracked files per worktree
 9. ✅ User can view diffs for any changed file
-10. ✅ User can stage, unstage, and discard changes from UI
-11. ✅ Git status updates automatically when files change
-12. ✅ Commit history is visible with file change counts
-13. ✅ Per-agent worktree branch status is displayed
+10. ✅ User can stage, unstage files from UI
+11. ✅ Git status updates via polling (every 5 seconds)
+12. ✅ User can commit staged changes with message
+13. ✅ User can merge worktree branch back to base
+14. ✅ Worktree cleanup on merge (removes worktree and branch)
+
+## Architecture Note
+
+**Major pivot completed**: The original embedded terminal design (xterm.js + portable-pty)
+was replaced with a worktree-centric architecture inspired by Agentastic:
+- Agents run in external Ghostty terminal windows
+- Main UI focuses on code review (diff viewer, staging, commits)
+- Each worktree is an isolated workspace for one agent
+- Merge functionality brings changes back to base branch
+
+See `~/.claude/plans/lively-napping-hennessy.md` for the detailed architecture plan.

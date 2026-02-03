@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**AgentForge** is a high-performance desktop IDE for orchestrating multiple AI coding agents (Claude Code instances) in parallel. Built with Tauri 2.0 (Rust backend) and React (TypeScript frontend).
+**AgentForge** is a worktree-centric IDE for orchestrating AI coding agents. Built with Tauri 2.0 (Rust backend) and React (TypeScript frontend). Agents run in external Ghostty terminal windows while the main UI focuses on code review and worktree management.
 
 ## Build & Development Commands
 
@@ -19,8 +19,8 @@ cargo tauri dev
 cargo tauri build
 
 # Rust checks
-cargo clippy
-cargo fmt
+cd src-tauri && cargo clippy
+cd src-tauri && cargo fmt
 
 # Frontend checks
 npm run lint
@@ -38,33 +38,40 @@ Use gitmoji in commit messages:
 - 🔧 `:wrench:` - Configuration
 
 Branching strategy:
-- `main` - production branch
-- `dev` - development branch
+- `master` - production branch
 - `feature/*` - feature branches
 - `bugfix/*` - bugfix branches
 
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    React Frontend (WebView)                  │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌────────────────┐  │
-│  │ Agent 1  │ │ Agent 2  │ │ Agent N  │ │  Orchestrator  │  │
-│  │ Terminal │ │ Terminal │ │ Terminal │ │     Panel      │  │
-│  │ (xterm)  │ │ (xterm)  │ │ (xterm)  │ │                │  │
-│  └──────────┴─┴──────────┴─┴──────────┴─┴────────────────┘  │
-│                         Tauri IPC                            │
-├──────────────────────────────────────────────────────────────┤
-│                    Rust Backend (Tauri Core)                 │
-│  ┌─────────────┐ ┌─────────────┐ ┌─────────────────────────┐│
-│  │ Agent       │ │ Session     │ │ Workspace Manager       ││
-│  │ Manager     │ │ Store       │ │ (Git Worktrees)         ││
-│  └─────────────┘ └─────────────┘ └─────────────────────────┘│
-│  ┌──────────────────────────────────────────────────────────┐│
-│  │              Process Pool (tokio + portable-pty)          ││
-│  │   [Claude 1 PTY] [Claude 2 PTY] [Claude N PTY]           ││
-│  └──────────────────────────────────────────────────────────┘│
-└──────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│                     AgentForge App Window                        │
+├─────────────┬───────────────────────────────────────────────────┤
+│  Sidebar    │              Main Content Area                     │
+│             │                                                    │
+│ ┌─────────┐ │  ┌──────────────────────────────────────────────┐ │
+│ │ Project │ │  │  Code Review / Diff Viewer                   │ │
+│ │ Header  │ │  │  - File tree with change indicators          │ │
+│ └─────────┘ │  │  - Unified diff view with syntax highlighting│ │
+│             │  │  - Stage/unstage controls                    │ │
+│ ┌─────────┐ │  │  - Commit panel                              │ │
+│ │Worktrees│ │  └──────────────────────────────────────────────┘ │
+│ │ List    │ │                                                    │
+│ │         │ │  External Ghostty Windows:                         │
+│ │ [feat-a]│ │  ┌──────────┐ ┌──────────┐                        │
+│ │  ├ Agent│ │  │ Claude   │ │ Claude   │                        │
+│ │  └ Diff │ │  │ Agent 1  │ │ Agent 2  │                        │
+│ │         │ │  └──────────┘ └──────────┘                        │
+│ │ [feat-b]│ │                                                    │
+│ │  └ Ready│ │                                                    │
+│ └─────────┘ │                                                    │
+│             │                                                    │
+│ ┌─────────┐ │                                                    │
+│ │ + New   │ │                                                    │
+│ │Worktree │ │                                                    │
+│ └─────────┘ │                                                    │
+└─────────────┴───────────────────────────────────────────────────┘
 ```
 
 ## Directory Structure
@@ -75,64 +82,82 @@ agentforge/
 │   ├── Cargo.toml
 │   ├── tauri.conf.json
 │   └── src/
-│       ├── main.rs               # Entry point, Tauri builder setup
-│       ├── state.rs              # AppState, AgentHandle, AgentStatus
+│       ├── main.rs               # Entry point
+│       ├── lib.rs                # Tauri builder setup, command registration
+│       ├── state.rs              # AppState, Project, ManagedWorktree
 │       ├── agents/
-│       │   ├── manager.rs        # AgentManager: spawn, stop, resize, I/O
-│       │   └── session.rs        # Session persistence
+│       │   ├── mod.rs
+│       │   └── manager.rs        # AgentManager: Ghostty spawning, lifecycle
 │       ├── commands/
-│       │   ├── agent_commands.rs # Tauri commands for agent operations
-│       │   ├── git_commands.rs   # Tauri commands for git operations
-│       │   └── workspace_commands.rs
+│       │   ├── mod.rs
+│       │   ├── agent_commands.rs # Agent spawn/stop commands
+│       │   ├── git_commands.rs   # Git status, diff, stage, commit
+│       │   ├── project_commands.rs # Project open/close, requirements check
+│       │   └── workspace_commands.rs # Worktree CRUD, merge
 │       ├── git/
-│       │   └── manager.rs        # GitManager: status, diff, stage, commits
+│       │   └── manager.rs        # GitManager: status, diff, stage
 │       └── workspace/
-│           └── worktree.rs       # Git worktree management
+│           ├── mod.rs
+│           └── worktree.rs       # Git worktree utilities
 ├── src/                          # React frontend
 │   ├── App.tsx                   # Main layout with PanelGroup
 │   ├── main.tsx
 │   ├── components/
-│   │   ├── AgentTerminal.tsx     # xterm.js wrapper
-│   │   ├── AgentPanel.tsx        # Single agent view with header
-│   │   ├── OrchestratorPanel.tsx # Agent creation/management sidebar
-│   │   └── git/                  # Git UI components
+│   │   ├── Sidebar/
+│   │   │   ├── index.tsx         # Combined sidebar component
+│   │   │   ├── ProjectHeader.tsx # Project info, open/close
+│   │   │   ├── WorktreeList.tsx  # Worktree list with actions
+│   │   │   └── NewWorktreeForm.tsx # Create worktree dialog
+│   │   ├── CodeReview/
+│   │   │   ├── index.tsx         # CodeReview wrapper
+│   │   │   ├── DiffViewer.tsx    # Main diff display
+│   │   │   ├── DiffFileTree.tsx  # Changed files tree
+│   │   │   └── CommitPanel.tsx   # Commit message + button
+│   │   └── index.ts
 │   ├── stores/
-│   │   ├── agentStore.ts         # Zustand: agents, spawn, stop, I/O
-│   │   └── gitStore.ts           # Zustand: git status, diff, staging
-│   └── hooks/
-│       └── useTauriEvents.ts     # Event listener setup
+│   │   └── projectStore.ts       # Zustand: project, worktrees, agents, git
+│   ├── hooks/
+│   │   └── index.ts
+│   └── types/
+│       ├── index.ts
+│       └── project.ts            # Project, Worktree, Agent types
 └── package.json
 ```
 
 ## Key Patterns
 
 ### Backend State Management
-- Use `Arc<RwLock<AppState>>` for shared state across async tasks
-- Agent operations are async via tokio
-- PTY output is streamed to frontend via Tauri events
+- `AppState` holds project, worktrees, and agent manager
+- Agent operations spawn external Ghostty windows (not embedded PTY)
+- Events emitted for agent:spawned, agent:stopped
 
 ### Frontend-Backend Communication
 - Use `invoke()` from `@tauri-apps/api/core` for commands
-- Use `listen()` from `@tauri-apps/api/event` for streaming events
-- Event names: `agent:output`, `agent:spawned`, `agent:stopped`, `git:status-changed`
+- Use `listen()` from `@tauri-apps/api/event` for events
+- Event names: `agent:spawned`, `agent:stopped`
 
-### Agent Lifecycle
+### Worktree Lifecycle
+```
+Create Worktree → Start Agent → Agent Works → Review Changes → Commit → Merge
+     ↓                ↓              ↓             ↓           ↓        ↓
+  git worktree    Ghostty +      Changes in    DiffViewer   CommitPanel  merge_worktree
+     add          Claude Code    worktree       shows diff    commit      cleans up
+```
+
+### Agent Spawning (Ghostty)
 ```rust
-// Spawn: create PTY, start output reader task, emit event
-manager.spawn_agent(name, config) -> Uuid
+// Spawn Claude Code in Ghostty window
+manager.spawn_agent_in_ghostty(name, worktree_id, config) -> Uuid
 
-// Input: write to PTY master
-manager.send_input(agent_id, input)
-
-// Stop: SIGTERM to process, update status
+// Stop agent (sends SIGTERM to Ghostty process)
 manager.stop_agent(agent_id)
 ```
 
-## UI Reference Files
+## Constraints
 
-- `agentforge-mockup-v2.html` - Primary UI design
-- `agentforge-states.html` - Component state variations
-- `agentforge-git-components.html` - Git panel design
+- **Terminal**: Only Ghostty is supported (no embedded terminals)
+- **Agent**: Only Claude Code is supported (for now)
+- **Platform**: macOS-first (Tauri handles cross-platform)
 
 ## Technology Stack
 
@@ -140,15 +165,14 @@ manager.stop_agent(agent_id)
 |-------|------------|
 | Desktop Framework | Tauri 2.0 |
 | Frontend | React 19, TypeScript, Vite 6 |
-| Terminal | xterm.js with WebGL addon |
 | State (Frontend) | Zustand |
 | Backend Runtime | Tokio |
-| PTY Management | portable-pty |
+| Terminal | Ghostty (external) |
 | Styling | Tailwind CSS 4 |
 | Layout | react-resizable-panels |
 
 ## Project Management
 
 - Project tracked in vibe-kanban MCP (project: `agentic-ide`, id: `e8f629c4-c1bb-46ba-a60c-864690320d99`)
-- Implementation plan: `AGENT_ORCHESTRATOR_PHASE1_PLAN.md`
-- Use `mcp__vibe_kanban__list_tasks` to see current tickets
+- Architecture plan: `lively-napping-hennessy.md` (in ~/.claude/plans/)
+- Original implementation plan: `AGENT_ORCHESTRATOR_PHASE1_PLAN.md`

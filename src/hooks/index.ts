@@ -2,5 +2,5 @@
  * Hook exports for the AgentForge frontend.
  */
 
-export { useTauriEvents } from "./useTauriEvents";
-export { useAgentOutput, useAgentOutputBuffer } from "./useAgentOutput";
+// Hooks are now integrated into the projectStore
+// No standalone hooks needed for the new architecture

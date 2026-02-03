@@ -19,13 +19,14 @@ static SHUTDOWN_INITIATED: AtomicBool = AtomicBool::new(false);
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::commands::{
-    agent_commands::{
-        create_agent_slot, finalize_agent_spawn, get_agent_status, list_agents,
-        resize_agent_terminal, restart_agent, send_agent_input, spawn_agent, start_agent_output,
-        stop_agent, stop_all_agents,
-    },
+    agent_commands::{get_agent_status, list_agents, spawn_agent, stop_agent, stop_all_agents},
     git_commands::{git_commit, git_diff, git_stage, git_status, git_unstage},
-    workspace_commands::{create_worktree, list_worktrees, remove_worktree},
+    project_commands::{check_requirements, close_project, get_project, open_project},
+    workspace_commands::{
+        create_managed_worktree, delete_managed_worktree, get_worktree, list_managed_worktrees,
+        merge_worktree, open_worktree_terminal, refresh_worktree_status, spawn_agent_for_worktree,
+        stop_agent_for_worktree,
+    },
 };
 use crate::state::AppState;
 
@@ -107,26 +108,31 @@ pub fn run() {
             greet,
             // Agent commands
             spawn_agent,
-            create_agent_slot,
-            finalize_agent_spawn,
             stop_agent,
             stop_all_agents,
-            restart_agent,
-            send_agent_input,
-            resize_agent_terminal,
             get_agent_status,
             list_agents,
-            start_agent_output,
+            // Project commands
+            open_project,
+            get_project,
+            close_project,
+            check_requirements,
+            // Worktree commands
+            list_managed_worktrees,
+            get_worktree,
+            create_managed_worktree,
+            delete_managed_worktree,
+            spawn_agent_for_worktree,
+            stop_agent_for_worktree,
+            open_worktree_terminal,
+            refresh_worktree_status,
+            merge_worktree,
             // Git commands
             git_status,
             git_diff,
             git_stage,
             git_unstage,
             git_commit,
-            // Workspace commands
-            list_worktrees,
-            create_worktree,
-            remove_worktree,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
