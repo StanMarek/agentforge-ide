@@ -1391,7 +1391,7 @@ pub enum WorktreeError {
 - [x] Create async output reader with tokio
 - [x] Implement agent lifecycle (spawn, stop, restart)
 - [x] Set up Tauri event system for real-time output streaming
-- [ ] Handle process cleanup on app exit
+- [x] Handle process cleanup on app exit
 
 ### Week 5-6: Frontend Terminal Integration
 - [ ] Integrate xterm.js with WebGL addon
