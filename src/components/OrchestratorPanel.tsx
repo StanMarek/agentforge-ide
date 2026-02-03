@@ -12,75 +12,37 @@
  */
 
 import { useAgentStore } from "../stores/agentStore";
-import type { AgentId, AgentStatus } from "../types/agent";
+import { getStatusProps, getStatusText } from "../utils/agentStatus";
+import type { AgentInfo } from "../types/agent";
 
 export interface OrchestratorPanelProps {
   /** Optional CSS class for container */
   className?: string;
 }
 
-/** Status indicator colors (Tokyo Night theme) */
-const STATUS_COLORS: Record<string, { color: string; glow?: boolean; pulse?: boolean }> = {
-  running: { color: "#9ece6a", glow: true },
-  busy: { color: "#7aa2f7", pulse: true },
-  starting: { color: "#e0af68", pulse: true },
-  stopped: { color: "#565f89" },
-  idle: { color: "#565f89" },
-  error: { color: "#f7768e" },
-};
-
-/** Get status display properties */
-function getStatusProps(status: AgentStatus) {
-  if (typeof status === "string") {
-    return STATUS_COLORS[status] ?? STATUS_COLORS.stopped;
-  }
-  if ("error" in status) {
-    return STATUS_COLORS.error;
-  }
-  return STATUS_COLORS.stopped;
-}
-
-/** Get status text for display */
-function getStatusText(status: AgentStatus): string {
-  if (typeof status === "string") {
-    return status;
-  }
-  if ("error" in status) {
-    return "error";
-  }
-  return "unknown";
-}
-
 /** Agent list item component */
 function AgentListItem({
-  agentId,
-  name,
-  status,
+  agent,
   isVisible,
 }: {
-  agentId: AgentId;
-  name: string;
-  status: AgentStatus;
+  agent: AgentInfo;
   isVisible: boolean;
 }) {
   const stopAgent = useAgentStore((state) => state.stopAgent);
   const toggleAgentVisibility = useAgentStore((state) => state.toggleAgentVisibility);
 
-  const statusProps = getStatusProps(status);
-  const statusText = getStatusText(status);
+  const statusProps = getStatusProps(agent.status);
+  const statusText = getStatusText(agent.status);
   const isStoppable = statusText === "running" || statusText === "busy" || statusText === "starting";
 
-  const handleStop = async (e: React.MouseEvent) => {
+  const handleStop = (e: React.MouseEvent) => {
     e.stopPropagation();
-    try {
-      await stopAgent(agentId);
-    } catch (err) {
-      console.error(`[OrchestratorPanel] Failed to stop agent ${agentId}:`, err);
-    }
+    // Let errors propagate to store's lastError handling (displays error toast)
+    stopAgent(agent.id);
   };
 
   const handleToggleVisibility = () => {
-    toggleAgentVisibility(agentId);
+    toggleAgentVisibility(agent.id);
   };
 
   return (
@@ -104,7 +66,7 @@ function AgentListItem({
 
       {/* Agent name */}
       <span className={`flex-1 text-sm truncate ${isVisible ? "text-[#c0caf5]" : "text-[#a9b1d6]"}`}>
-        {name}
+        {agent.name}
       </span>
 
       {/* Visibility indicator */}
@@ -162,16 +124,13 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
   const agentList = Array.from(agents.values());
   const hasAgents = agentList.length > 0;
 
-  const handleNewAgent = async () => {
+  const handleNewAgent = () => {
     const timestamp = new Date().toISOString().slice(11, 19).replace(/:/g, "");
     const name = `Agent-${timestamp}`;
-    try {
-      await spawnAgent(name, {
-        working_dir: ".",
-      });
-    } catch (err) {
-      console.error("[OrchestratorPanel] Failed to spawn agent:", err);
-    }
+    // Let errors propagate to store's lastError handling (displays error toast)
+    spawnAgent(name, {
+      working_dir: ".",
+    });
   };
 
   return (
@@ -194,9 +153,7 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
             {agentList.map((agent) => (
               <AgentListItem
                 key={agent.id}
-                agentId={agent.id}
-                name={agent.name}
-                status={agent.status}
+                agent={agent}
                 isVisible={visibleAgentIds.includes(agent.id)}
               />
             ))}
@@ -222,14 +179,6 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
           </div>
         )}
       </div>
-
-      {/* Pulse animation style */}
-      <style>{`
-        @keyframes pulse {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.5; }
-        }
-      `}</style>
     </div>
   );
 }

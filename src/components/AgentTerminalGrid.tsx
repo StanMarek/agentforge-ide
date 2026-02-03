@@ -46,6 +46,7 @@ function EmptyState() {
         Create a new agent from the sidebar to get started.
         Agents will appear here as interactive terminals.
       </p>
+      {/* TODO: Add platform detection for cross-platform shortcut display */}
       <p className="text-xs text-[#3b4261]">
         <kbd className="px-1.5 py-0.5 bg-[#1a1b26] rounded border border-[#3b4261]">
           ⌘N
@@ -144,7 +145,7 @@ export function AgentTerminalGrid({ agentIds, className = "" }: AgentTerminalGri
     <div className={`h-full bg-[#0f0f14] ${className}`}>
       {count === 0 && <EmptyState />}
       {count === 1 && <SingleAgentLayout agentId={agentIds[0]} />}
-      {count === 2 && <TwoAgentLayout agentIds={agentIds as [AgentId, AgentId]} />}
+      {count === 2 && <TwoAgentLayout agentIds={[agentIds[0], agentIds[1]]} />}
       {count >= 3 && <GridLayout agentIds={agentIds.slice(0, 4)} />}
     </div>
   );

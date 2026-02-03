@@ -244,7 +244,13 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             if (agent) {
               newAgents.set(agent_id, { ...agent, status: "stopped" });
             }
-            return { agents: newAgents };
+
+            // Auto-remove stopped agents from visible grid to prevent orphan references
+            const newVisibleAgentIds = state.visibleAgentIds.filter(
+              (id) => id !== agent_id
+            );
+
+            return { agents: newAgents, visibleAgentIds: newVisibleAgentIds };
           });
         }
       );
@@ -275,7 +281,12 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
               status: "starting",
             });
 
-            return { agents: newAgents };
+            // Replace old agent with new agent in visible list
+            const newVisibleAgentIds = state.visibleAgentIds.map((id) =>
+              id === old_agent_id ? new_agent_id : id
+            );
+
+            return { agents: newAgents, visibleAgentIds: newVisibleAgentIds };
           });
 
           // Initialize output buffer for new agent
@@ -477,16 +488,24 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   },
 
   addToVisible: (agentId) => {
-    set((state) => {
-      // Don't add if already visible or at max capacity
-      if (
-        state.visibleAgentIds.includes(agentId) ||
-        state.visibleAgentIds.length >= MAX_VISIBLE_AGENTS
-      ) {
-        return state;
-      }
-      return { visibleAgentIds: [...state.visibleAgentIds, agentId] };
-    });
+    const state = get();
+
+    // Don't add if already visible
+    if (state.visibleAgentIds.includes(agentId)) {
+      return;
+    }
+
+    // Show error if at max capacity
+    if (state.visibleAgentIds.length >= MAX_VISIBLE_AGENTS) {
+      set({
+        lastError: `Maximum ${MAX_VISIBLE_AGENTS} agents can be visible at once. Close an agent to add another.`,
+      });
+      return;
+    }
+
+    set((state) => ({
+      visibleAgentIds: [...state.visibleAgentIds, agentId],
+    }));
   },
 
   removeFromVisible: (agentId) => {

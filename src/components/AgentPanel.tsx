@@ -4,13 +4,14 @@
  * Displays an agent terminal with a header showing:
  * - Status indicator (colored dot based on agent status)
  * - Agent name
- * - Stop button (visible when running/busy)
+ * - Stop button (visible when running/busy/starting)
  * - Close button (removes from grid, keeps in sidebar)
  */
 
 import { useAgentStore } from "../stores/agentStore";
 import { AgentTerminal } from "./AgentTerminal";
-import type { AgentId, AgentStatus } from "../types/agent";
+import { getStatusProps, getStatusText } from "../utils/agentStatus";
+import type { AgentId } from "../types/agent";
 
 export interface AgentPanelProps {
   /** Agent ID to display */
@@ -19,39 +20,6 @@ export interface AgentPanelProps {
   onClose?: () => void;
   /** Optional CSS class for container */
   className?: string;
-}
-
-/** Status indicator colors (Tokyo Night theme) */
-const STATUS_COLORS: Record<string, { color: string; glow?: boolean; pulse?: boolean }> = {
-  running: { color: "#9ece6a", glow: true },
-  busy: { color: "#7aa2f7", pulse: true },
-  starting: { color: "#e0af68", pulse: true },
-  stopped: { color: "#565f89" },
-  idle: { color: "#565f89" },
-  error: { color: "#f7768e" },
-};
-
-/** Get status display properties */
-function getStatusProps(status: AgentStatus) {
-  if (typeof status === "string") {
-    return STATUS_COLORS[status] ?? STATUS_COLORS.stopped;
-  }
-  // Handle error variant { error: string }
-  if ("error" in status) {
-    return STATUS_COLORS.error;
-  }
-  return STATUS_COLORS.stopped;
-}
-
-/** Get status text for display */
-function getStatusText(status: AgentStatus): string {
-  if (typeof status === "string") {
-    return status;
-  }
-  if ("error" in status) {
-    return "error";
-  }
-  return "unknown";
 }
 
 /**
@@ -79,12 +47,9 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
   const statusText = getStatusText(agent.status);
   const isStoppable = statusText === "running" || statusText === "busy" || statusText === "starting";
 
-  const handleStop = async () => {
-    try {
-      await stopAgent(agentId);
-    } catch (err) {
-      console.error(`[AgentPanel] Failed to stop agent ${agentId}:`, err);
-    }
+  const handleStop = () => {
+    // Let errors propagate to store's lastError handling (displays error toast)
+    stopAgent(agentId);
   };
 
   const handleClose = () => {
@@ -154,14 +119,6 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
       <div className="flex-1 min-h-0">
         <AgentTerminal agentId={agentId} />
       </div>
-
-      {/* Pulse animation style */}
-      <style>{`
-        @keyframes pulse {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.5; }
-        }
-      `}</style>
     </div>
   );
 }

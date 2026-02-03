@@ -54,3 +54,9 @@ body {
 .resize-handle-vertical[data-resize-handle-active] {
   background-color: #7aa2f7;
 }
+
+/* Status Indicator Animations */
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
