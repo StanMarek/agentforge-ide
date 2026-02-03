@@ -173,6 +173,22 @@ export function AgentTerminal({ agentId, className = "" }: AgentTerminalProps) {
     // Initial fit
     fitAddon.fit();
 
+    // Set up input handler - forward keystrokes to backend PTY
+    const inputDisposable = terminal.onData((data) => {
+      if (isMountedRef.current) {
+        // Use getState() to avoid stale closure issues
+        useAgentStore
+          .getState()
+          .sendInput(agentId, data)
+          .catch((err) => {
+            console.error(
+              `[AgentTerminal] Failed to send input for ${agentId}:`,
+              err
+            );
+          });
+      }
+    });
+
     // Write historical buffer if available
     if (historicalBuffer && historicalBuffer.length > 0) {
       terminal.write(historicalBuffer);
@@ -198,6 +214,9 @@ export function AgentTerminal({ agentId, className = "" }: AgentTerminalProps) {
     // Cleanup on unmount
     return () => {
       isMountedRef.current = false;
+
+      // Dispose input handler
+      inputDisposable.dispose();
 
       // Clear resize timeout
       if (resizeTimeoutRef.current) {
