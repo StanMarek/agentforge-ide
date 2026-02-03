@@ -1394,11 +1394,11 @@ pub enum WorktreeError {
 - [x] Handle process cleanup on app exit
 
 ### Week 5-6: Frontend Terminal Integration
-- [ ] Integrate xterm.js with WebGL addon
-- [ ] Implement bidirectional communication (input/output)
-- [ ] Create resizable panel layout
-- [ ] Build agent list/status sidebar
-- [ ] Implement terminal resizing
+- [x] Integrate xterm.js with WebGL addon
+- [x] Implement bidirectional communication (input/output)
+- [x] Create resizable panel layout
+- [x] Build agent list/status sidebar
+- [x] Implement terminal resizing
 
 ### Week 7-8: Polish & Testing
 - [ ] Add session persistence (save/restore agent configs)
