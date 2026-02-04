@@ -629,14 +629,103 @@ impl AgentManager {
     }
 
     /// Update agent status based on Claude event.
-    /// Implemented in Task 7.
     async fn update_status_from_event(
-        _agents: &Arc<RwLock<HashMap<Uuid, AgentHandle>>>,
-        _app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
-        _agent_id: Uuid,
-        _event: &super::events::ClaudeEvent,
+        agents: &Arc<RwLock<HashMap<Uuid, AgentHandle>>>,
+        app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
+        agent_id: Uuid,
+        event: &super::events::ClaudeEvent,
     ) {
-        // Status detection logic will be implemented in Task 7
+        use super::events::{ClaudeEvent, ResultSubtype, SystemEvent};
+
+        match event {
+            ClaudeEvent::System(sys) => {
+                // Extract session_id from init event
+                if let SystemEvent::Init { session_id, .. } = sys {
+                    let mut agents_lock = agents.write().await;
+                    if let Some(agent) = agents_lock.get_mut(&agent_id) {
+                        agent.claude_session_id = Some(session_id.clone());
+                        agent.status = AgentStatus::Running;
+                    }
+                    drop(agents_lock);
+                    Self::emit_status_change(app_handle, agent_id, AgentStatus::Running, None)
+                        .await;
+                }
+            }
+
+            ClaudeEvent::Assistant(_) => {
+                let mut agents_lock = agents.write().await;
+                if let Some(agent) = agents_lock.get_mut(&agent_id) {
+                    if agent.status != AgentStatus::Working {
+                        agent.status = AgentStatus::Working;
+                        drop(agents_lock);
+                        Self::emit_status_change(app_handle, agent_id, AgentStatus::Working, None)
+                            .await;
+                    }
+                }
+            }
+
+            ClaudeEvent::User(_) => {
+                // User events don't change status directly
+                // Permission denials are confirmed in Result event
+            }
+
+            ClaudeEvent::Result(result) => {
+                let mut agents_lock = agents.write().await;
+                if let Some(agent) = agents_lock.get_mut(&agent_id) {
+                    // Store session stats
+                    agent.session_stats = Some(super::events::SessionStats {
+                        duration_ms: result.duration_ms,
+                        num_turns: result.num_turns,
+                        total_cost_usd: result.total_cost_usd,
+                        input_tokens: result.usage.as_ref().map(|u| u.input_tokens).unwrap_or(0),
+                        output_tokens: result.usage.as_ref().map(|u| u.output_tokens).unwrap_or(0),
+                    });
+
+                    if !result.permission_denials.is_empty() {
+                        agent.pending_permissions = result.permission_denials.clone();
+                        agent.status = AgentStatus::WaitingForPermission;
+                        drop(agents_lock);
+                        Self::emit_status_change(
+                            app_handle,
+                            agent_id,
+                            AgentStatus::WaitingForPermission,
+                            Some(result.permission_denials.clone()),
+                        )
+                        .await;
+                    } else {
+                        let status = match result.subtype {
+                            ResultSubtype::Success => AgentStatus::Completed,
+                            ResultSubtype::Error => AgentStatus::Error(result.result.clone()),
+                            ResultSubtype::Interrupted => AgentStatus::Stopped,
+                        };
+                        agent.status = status.clone();
+                        drop(agents_lock);
+                        Self::emit_status_change(app_handle, agent_id, status, None).await;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Emit status change event to frontend.
+    async fn emit_status_change(
+        app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
+        agent_id: Uuid,
+        status: AgentStatus,
+        permission_denials: Option<Vec<super::events::PermissionDenial>>,
+    ) {
+        let handle_guard = app_handle.read().await;
+        if let Some(ref handle) = *handle_guard {
+            use tauri::Emitter;
+            let _ = handle.emit(
+                "agent:status-changed",
+                super::events::StatusChangePayload {
+                    agent_id,
+                    status,
+                    permission_denials,
+                },
+            );
+        }
     }
 
     /// Mark agent as stopped and emit event.
