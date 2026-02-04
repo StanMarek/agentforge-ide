@@ -634,20 +634,34 @@ src/components/orchestrator/        # Enhanced orchestrator components
 
 ## Migration Checklist
 
-### Phase 0: Verification (BLOCKING)
-- [ ] Run `claude --output-format stream-json` with various prompts
-- [ ] Document all event types in `docs/claude-json-format.md`
-- [ ] Confirm how input requests are signaled (explicit event vs. heuristic)
-- [ ] Confirm how permission prompts appear (separate event type?)
-- [ ] Make go/no-go decision on architecture
-- [ ] Define scope: which mockup features are in v1 vs. deferred
+### Phase 0: Verification (BLOCKING) - **COMPLETED 2026-02-04**
+- [x] Run `claude --output-format stream-json` with various prompts
+- [x] Document all event types in `docs/claude-json-format.md`
+- [x] Confirm how input requests are signaled (explicit event vs. heuristic)
+  - **Finding**: No explicit `input_request` event. Use `permission_denials` array + `is_error` in tool results
+- [x] Confirm how permission prompts appear (separate event type?)
+  - **Finding**: Permission denials appear as `user` events with `is_error: true`, plus `result.permission_denials` array
+- [x] Make go/no-go decision on architecture
+  - **Decision: GO** - Format is viable with minor adjustments to event enum structure
+- [x] Define scope: which mockup features are in v1 vs. deferred
+  - **v1**: Tool use display, permission handling, status detection, cost tracking
+  - **Deferred**: Interactive multi-turn (requires stdin piping), AskUserQuestion handling, subagent tracking
+
+**Phase 0 Artifacts:**
+- `docs/claude-json-format.md` - Comprehensive format documentation
+- `docs/json-samples/*.jsonl` - Raw captured output samples
 
 ### Phase 1: JSON Stream Infrastructure
-- [ ] Update `AgentManager` to spawn with `--output-format stream-json`
-- [ ] Implement JSON line parsing in Rust
-- [ ] Define `AgentEvent` enum matching **actual** Claude Code output (not speculative)
-- [ ] Implement status detection (working, waiting, completed)
-- [ ] Handle stdin for sending input
+- [x] Update `AgentManager` to spawn with `--output-format stream-json` (already done - see `manager.rs:359-361`)
+- [ ] Implement JSON line parsing in Rust (parse JSONL from stdout instead of raw bytes)
+- [ ] Define `AgentEvent` enum matching **actual** Claude Code output:
+  - Top-level: `system`, `assistant`, `user`, `result` (see `docs/claude-json-format.md`)
+  - Nested: `tool_use`, `tool_result`, `text` in content arrays
+- [ ] Implement status detection:
+  - WORKING: On `assistant` events
+  - WAITING_FOR_PERMISSION: When `result.permission_denials` non-empty
+  - COMPLETED: When `result` event with empty `permission_denials`
+- [ ] Handle stdin for sending input (for permission approval flow)
 - [ ] Emit structured `agent:event` payloads; keep `agent:output` for terminal fallback
 - [ ] **Add feature flag for terminal vs. chat mode** (keep fallback)
 - [ ] ~~Remove `portable-pty` dependency~~ → Keep until chat mode validated
