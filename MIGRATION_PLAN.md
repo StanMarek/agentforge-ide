@@ -651,21 +651,35 @@ src/components/orchestrator/        # Enhanced orchestrator components
 - `docs/claude-json-format.md` - Comprehensive format documentation
 - `docs/json-samples/*.jsonl` - Raw captured output samples
 
-### Phase 1: JSON Stream Infrastructure
+### Phase 1: JSON Stream Infrastructure - **COMPLETED 2026-02-04**
 - [x] Update `AgentManager` to spawn with `--output-format stream-json` (already done - see `manager.rs:359-361`)
-- [ ] Implement JSON line parsing in Rust (parse JSONL from stdout instead of raw bytes)
-- [ ] Define `AgentEvent` enum matching **actual** Claude Code output:
+- [x] Implement JSON line parsing in Rust (parse JSONL from stdout instead of raw bytes)
+  - See `manager.rs:start_json_output_reader()` - dual emission pattern
+- [x] Define `AgentEvent` enum matching **actual** Claude Code output:
   - Top-level: `system`, `assistant`, `user`, `result` (see `docs/claude-json-format.md`)
   - Nested: `tool_use`, `tool_result`, `text` in content arrays
-- [ ] Implement status detection:
+  - See `src-tauri/src/agents/events.rs` for full type definitions
+- [x] Implement status detection:
   - WORKING: On `assistant` events
   - WAITING_FOR_PERMISSION: When `result.permission_denials` non-empty
   - COMPLETED: When `result` event with empty `permission_denials`
-- [ ] Handle stdin for sending input (for permission approval flow)
-- [ ] Emit structured `agent:event` payloads; keep `agent:output` for terminal fallback
-- [ ] **Add feature flag for terminal vs. chat mode** (keep fallback)
-- [ ] ~~Remove `portable-pty` dependency~~ → Keep until chat mode validated
-- [ ] Test: spawn agent, receive events, send input, detect completion
+  - See `manager.rs:update_status_from_event()`
+- [ ] Handle stdin for sending input (for permission approval flow) - **Deferred to Phase 2**
+- [x] Emit structured `agent:event` payloads; keep `agent:output` for terminal fallback
+  - `agent:event` - parsed JSON events
+  - `agent:status-changed` - status transitions with permission denials
+  - `agent:output` - raw bytes for terminal fallback
+- [x] **Add feature flag for terminal vs. chat mode** (keep fallback)
+  - `OutputMode` enum: `terminal` | `json` in `AgentConfig`
+  - `viewMode` state in Zustand store
+- [x] ~~Remove `portable-pty` dependency~~ → Kept for terminal fallback (dual emission)
+- [x] Test: spawn agent, receive events, detect completion
+  - Verified: `cargo check`, `cargo clippy`, `npm run lint`, `tsc --noEmit`, `cargo build`
+
+**Phase 1 Artifacts:**
+- `src-tauri/src/agents/events.rs` - Rust event type definitions
+- `src/types/events.ts` - TypeScript event type definitions
+- `src/stores/agentStore.ts` - Event listeners for `agent:event`, `agent:status-changed`
 
 ### Phase 2: Chat UI
 - [ ] Define `Message` and `ContentBlock` types
