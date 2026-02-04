@@ -152,3 +152,9 @@ manager.stop_agent(agent_id)
 - Project tracked in vibe-kanban MCP (project: `agentic-ide`, id: `e8f629c4-c1bb-46ba-a60c-864690320d99`)
 - Implementation plan: `AGENT_ORCHESTRATOR_PHASE1_PLAN.md`
 - Use `mcp__vibe_kanban__list_tasks` to see current tickets
+
+## !IMPORTANT!
+- When you are not sure about something, ask me!
+- Always check the project plan before starting to implement something!
+- Always checkout the latest code from the repository before starting to implement something!
+- Always work on the specific branch that is assigned to you!
