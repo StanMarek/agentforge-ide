@@ -3,7 +3,7 @@
  * Matches backend Rust definitions in src-tauri/src/agents/events.rs
  */
 
-import type { AgentId } from "./agent";
+import type { AgentId, AgentStatus } from "./agent";
 
 // === Top-Level Event ===
 
@@ -154,23 +154,16 @@ export interface AgentEventPayload {
   event: ClaudeEvent;
 }
 
-/** Extended agent status for JSON mode */
-export type AgentStatusExtended =
-  | "idle"
-  | "starting"
-  | "running"
-  | "busy"
-  | "working"
-  | "waiting_for_permission"
-  | "stopping"
-  | "stopped"
-  | "completed"
-  | { error: string };
+/**
+ * Extended agent status for JSON mode.
+ * @deprecated Use AgentStatus from "./agent" instead - types are identical.
+ */
+export type AgentStatusExtended = AgentStatus;
 
 /** Event payload for agent:status-changed */
 export interface StatusChangePayload {
   agent_id: AgentId;
-  status: AgentStatusExtended;
+  status: AgentStatus;
   permission_denials?: PermissionDenial[];
 }
 

@@ -33,6 +33,9 @@ import type {
 /** Maximum buffer size per agent (1MB) to prevent memory leaks */
 const MAX_BUFFER_SIZE = 1024 * 1024;
 
+/** Maximum number of Claude events to store per agent to prevent memory leaks */
+const MAX_EVENTS_PER_AGENT = 1000;
+
 /** Output buffer entry for an agent */
 interface OutputBuffer {
   /** Accumulated output bytes */
@@ -353,7 +356,14 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           set((state) => {
             const newEvents = new Map(state.agentEvents);
             const existing = newEvents.get(agent_id) ?? [];
-            newEvents.set(agent_id, [...existing, claudeEvent]);
+            // Limit stored events to prevent unbounded memory growth
+            const updated = [...existing, claudeEvent];
+            if (updated.length > MAX_EVENTS_PER_AGENT) {
+              // Keep most recent events, drop oldest
+              newEvents.set(agent_id, updated.slice(-MAX_EVENTS_PER_AGENT));
+            } else {
+              newEvents.set(agent_id, updated);
+            }
             return { agentEvents: newEvents };
           });
         }

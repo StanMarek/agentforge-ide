@@ -528,13 +528,20 @@ impl AgentManager {
 
                 loop {
                     match reader.read(&mut buf) {
-                        Ok(0) => break,
+                        Ok(0) => {
+                            tracing::debug!(agent_id = %agent_id, "PTY reader reached EOF");
+                            break;
+                        }
                         Ok(n) => {
                             if tx.blocking_send(buf[..n].to_vec()).is_err() {
+                                tracing::debug!(agent_id = %agent_id, "PTY reader channel closed");
                                 break;
                             }
                         }
-                        Err(_) => break,
+                        Err(e) => {
+                            tracing::warn!(agent_id = %agent_id, error = %e, "PTY read error");
+                            break;
+                        }
                     }
                 }
             });
@@ -545,13 +552,16 @@ impl AgentManager {
                 // 1. Always emit raw bytes for terminal fallback
                 Self::emit_raw_output(&app_handle, agent_id, &data).await;
 
-                // 2. Parse JSON lines
+                // 2. Parse JSON lines (use lossy conversion for robustness)
                 let text = match std::str::from_utf8(&data) {
-                    Ok(s) => s,
-                    Err(_) => continue,
+                    Ok(s) => std::borrow::Cow::Borrowed(s),
+                    Err(e) => {
+                        tracing::debug!(agent_id = %agent_id, error = %e, "Invalid UTF-8 in output, using lossy conversion");
+                        String::from_utf8_lossy(&data)
+                    }
                 };
 
-                line_buffer.push_str(text);
+                line_buffer.push_str(&text);
 
                 // Process complete lines
                 while let Some(newline_pos) = line_buffer.find('\n') {
@@ -583,13 +593,15 @@ impl AgentManager {
         let handle_guard = app_handle.read().await;
         if let Some(ref handle) = *handle_guard {
             use tauri::Emitter;
-            let _ = handle.emit(
+            if let Err(e) = handle.emit(
                 "agent:output",
                 AgentOutputPayload {
                     agent_id,
                     data: data.to_vec(),
                 },
-            );
+            ) {
+                tracing::warn!(agent_id = %agent_id, error = %e, "Failed to emit agent:output event");
+            }
         }
     }
 
@@ -604,7 +616,18 @@ impl AgentManager {
         let event: ClaudeEvent = match serde_json::from_str(line) {
             Ok(e) => e,
             Err(e) => {
-                tracing::trace!(agent_id = %agent_id, error = %e, "Failed to parse JSON line");
+                // Log at warn level for JSON-looking lines (potential format change)
+                // Log at trace level for non-JSON output (expected for some CLI output)
+                if line.starts_with('{') || line.starts_with('[') {
+                    tracing::warn!(
+                        agent_id = %agent_id,
+                        error = %e,
+                        line_preview = %line.chars().take(100).collect::<String>(),
+                        "Failed to parse JSON line - possible format change"
+                    );
+                } else {
+                    tracing::trace!(agent_id = %agent_id, "Non-JSON output line");
+                }
                 return;
             }
         };
@@ -624,13 +647,15 @@ impl AgentManager {
         let handle_guard = app_handle.read().await;
         if let Some(ref handle) = *handle_guard {
             use tauri::Emitter;
-            let _ = handle.emit(
+            if let Err(e) = handle.emit(
                 "agent:event",
                 super::events::AgentEventPayload {
                     agent_id,
                     event: event.clone(),
                 },
-            );
+            ) {
+                tracing::warn!(agent_id = %agent_id, error = %e, "Failed to emit agent:event");
+            }
         }
     }
 
@@ -659,14 +684,22 @@ impl AgentManager {
             }
 
             ClaudeEvent::Assistant(_) => {
-                let mut agents_lock = agents.write().await;
-                if let Some(agent) = agents_lock.get_mut(&agent_id) {
-                    if agent.status != AgentStatus::Working {
-                        agent.status = AgentStatus::Working;
-                        drop(agents_lock);
-                        Self::emit_status_change(app_handle, agent_id, AgentStatus::Working, None)
-                            .await;
+                let should_emit = {
+                    let mut agents_lock = agents.write().await;
+                    if let Some(agent) = agents_lock.get_mut(&agent_id) {
+                        if agent.status != AgentStatus::Working {
+                            agent.status = AgentStatus::Working;
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
                     }
+                }; // Lock released here in all paths
+                if should_emit {
+                    Self::emit_status_change(app_handle, agent_id, AgentStatus::Working, None)
+                        .await;
                 }
             }
 
@@ -723,14 +756,16 @@ impl AgentManager {
         let handle_guard = app_handle.read().await;
         if let Some(ref handle) = *handle_guard {
             use tauri::Emitter;
-            let _ = handle.emit(
+            if let Err(e) = handle.emit(
                 "agent:status-changed",
                 super::events::StatusChangePayload {
                     agent_id,
-                    status,
+                    status: status.clone(),
                     permission_denials,
                 },
-            );
+            ) {
+                tracing::warn!(agent_id = %agent_id, status = ?status, error = %e, "Failed to emit agent:status-changed");
+            }
         }
     }
 
@@ -755,7 +790,9 @@ impl AgentManager {
         let handle_guard = app_handle.read().await;
         if let Some(ref handle) = *handle_guard {
             use tauri::Emitter;
-            let _ = handle.emit("agent:stopped", AgentStoppedPayload { agent_id });
+            if let Err(e) = handle.emit("agent:stopped", AgentStoppedPayload { agent_id }) {
+                tracing::warn!(agent_id = %agent_id, error = %e, "Failed to emit agent:stopped");
+            }
         }
     }
 
