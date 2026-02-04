@@ -11,5 +11,7 @@ pub use events::{
     AgentEventPayload, ClaudeEvent, ContentBlock, PermissionDenial, ResultEvent, SessionStats,
     StatusChangePayload,
 };
-pub use manager::{AgentConfig, AgentError, AgentHandle, AgentManager, AgentStatus, PtyHandle};
+pub use manager::{
+    AgentConfig, AgentError, AgentHandle, AgentManager, AgentStatus, OutputMode, PtyHandle,
+};
 pub use session::{AgentSnapshot, Session, SessionData, SessionMetadata};

@@ -206,6 +206,17 @@ pub struct AgentHandle {
     pub config: AgentConfig,
 }
 
+/// Output mode for agent communication.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OutputMode {
+    /// Terminal mode - raw PTY output (fallback).
+    Terminal,
+    /// JSON mode - structured stream-json output (default).
+    #[default]
+    Json,
+}
+
 /// Configuration for spawning a new agent.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AgentConfig {
@@ -226,6 +237,11 @@ pub struct AgentConfig {
     /// Initial terminal size (cols, rows).
     #[serde(default = "default_terminal_size")]
     pub terminal_size: (u16, u16),
+    /// Initial prompt to send to the agent.
+    pub initial_prompt: Option<String>,
+    /// Output mode: terminal or json (defaults to json).
+    #[serde(default)]
+    pub output_mode: OutputMode,
 }
 
 fn default_terminal_size() -> (u16, u16) {
@@ -242,6 +258,8 @@ impl Default for AgentConfig {
             system_prompt: None,
             env: HashMap::new(),
             terminal_size: default_terminal_size(),
+            initial_prompt: None,
+            output_mode: OutputMode::default(),
         }
     }
 }
