@@ -499,6 +499,171 @@ impl AgentManager {
         });
     }
 
+    /// Start JSON output reader with dual emission (raw bytes + parsed events).
+    fn start_json_output_reader(&self, agent_id: Uuid, pty_handle: Arc<PtyHandle>) {
+        let agents = Arc::clone(&self.agents);
+        let app_handle = Arc::clone(&self.app_handle);
+
+        tokio::spawn(async move {
+            let reader = match pty_handle.clone_reader().await {
+                Ok(reader) => reader,
+                Err(e) => {
+                    tracing::error!(agent_id = %agent_id, error = %e, "Failed to get PTY reader");
+                    return;
+                }
+            };
+
+            let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
+
+            // Blocking read thread (same pattern as terminal mode)
+            std::thread::spawn(move || {
+                let mut reader = reader;
+                let mut buf = [0u8; 4096];
+
+                loop {
+                    match reader.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            if tx.blocking_send(buf[..n].to_vec()).is_err() {
+                                break;
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+            });
+
+            let mut line_buffer = String::new();
+
+            while let Some(data) = rx.recv().await {
+                // 1. Always emit raw bytes for terminal fallback
+                Self::emit_raw_output(&app_handle, agent_id, &data).await;
+
+                // 2. Parse JSON lines
+                let text = match std::str::from_utf8(&data) {
+                    Ok(s) => s,
+                    Err(_) => continue,
+                };
+
+                line_buffer.push_str(text);
+
+                // Process complete lines
+                while let Some(newline_pos) = line_buffer.find('\n') {
+                    let line = line_buffer[..newline_pos].trim();
+
+                    if !line.is_empty() {
+                        Self::process_json_line(&agents, &app_handle, agent_id, line).await;
+                    }
+
+                    line_buffer = line_buffer[newline_pos + 1..].to_string();
+                }
+            }
+
+            // Process any remaining partial line
+            if !line_buffer.trim().is_empty() {
+                Self::process_json_line(&agents, &app_handle, agent_id, line_buffer.trim()).await;
+            }
+
+            // Mark agent as stopped
+            Self::mark_agent_stopped(&agents, &app_handle, agent_id).await;
+        });
+    }
+
+    async fn emit_raw_output(
+        app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
+        agent_id: Uuid,
+        data: &[u8],
+    ) {
+        let handle_guard = app_handle.read().await;
+        if let Some(ref handle) = *handle_guard {
+            use tauri::Emitter;
+            let _ = handle.emit(
+                "agent:output",
+                AgentOutputPayload {
+                    agent_id,
+                    data: data.to_vec(),
+                },
+            );
+        }
+    }
+
+    async fn process_json_line(
+        agents: &Arc<RwLock<HashMap<Uuid, AgentHandle>>>,
+        app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
+        agent_id: Uuid,
+        line: &str,
+    ) {
+        use super::events::ClaudeEvent;
+
+        let event: ClaudeEvent = match serde_json::from_str(line) {
+            Ok(e) => e,
+            Err(e) => {
+                tracing::trace!(agent_id = %agent_id, error = %e, "Failed to parse JSON line");
+                return;
+            }
+        };
+
+        // Emit structured event
+        Self::emit_claude_event(app_handle, agent_id, &event).await;
+
+        // Update agent status based on event
+        Self::update_status_from_event(agents, app_handle, agent_id, &event).await;
+    }
+
+    async fn emit_claude_event(
+        app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
+        agent_id: Uuid,
+        event: &super::events::ClaudeEvent,
+    ) {
+        let handle_guard = app_handle.read().await;
+        if let Some(ref handle) = *handle_guard {
+            use tauri::Emitter;
+            let _ = handle.emit(
+                "agent:event",
+                super::events::AgentEventPayload {
+                    agent_id,
+                    event: event.clone(),
+                },
+            );
+        }
+    }
+
+    /// Update agent status based on Claude event.
+    /// Implemented in Task 7.
+    async fn update_status_from_event(
+        _agents: &Arc<RwLock<HashMap<Uuid, AgentHandle>>>,
+        _app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
+        _agent_id: Uuid,
+        _event: &super::events::ClaudeEvent,
+    ) {
+        // Status detection logic will be implemented in Task 7
+    }
+
+    /// Mark agent as stopped and emit event.
+    async fn mark_agent_stopped(
+        agents: &Arc<RwLock<HashMap<Uuid, AgentHandle>>>,
+        app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
+        agent_id: Uuid,
+    ) {
+        {
+            let mut agents_lock = agents.write().await;
+            if let Some(agent) = agents_lock.get_mut(&agent_id)
+                && !matches!(
+                    agent.status,
+                    AgentStatus::Stopped | AgentStatus::Error(_) | AgentStatus::Completed
+                )
+            {
+                agent.status = AgentStatus::Stopped;
+            }
+        }
+
+        let handle_guard = app_handle.read().await;
+        if let Some(ref handle) = *handle_guard {
+            use tauri::Emitter;
+            let _ = handle.emit("agent:stopped", AgentStoppedPayload { agent_id });
+        }
+    }
+
     /// Stop an agent by ID.
     pub async fn stop_agent(&self, id: Uuid) -> Result<(), AgentError> {
         let mut agents = self.agents.write().await;
