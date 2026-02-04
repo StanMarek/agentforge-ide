@@ -68,14 +68,20 @@ pub enum AgentStatus {
     Idle,
     /// Agent is starting up.
     Starting,
-    /// Agent is running and ready.
+    /// Agent is running and ready (terminal mode).
     Running,
-    /// Agent is actively processing a request.
+    /// Agent is actively processing (terminal mode).
     Busy,
+    /// Agent is working on a task (JSON mode).
+    Working,
+    /// Agent is waiting for permission approval (JSON mode).
+    WaitingForPermission,
     /// Agent is stopping.
     Stopping,
     /// Agent has stopped.
     Stopped,
+    /// Agent session completed successfully (JSON mode).
+    Completed,
     /// Agent encountered an error.
     Error(String),
 }
