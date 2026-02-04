@@ -23,6 +23,12 @@ import type {
   RestartResponse,
   TerminalSize,
 } from "../types/agent";
+import type {
+  ClaudeEvent,
+  PermissionDenial,
+  AgentEventPayload,
+  StatusChangePayload,
+} from "../types/events";
 
 /** Maximum buffer size per agent (1MB) to prevent memory leaks */
 const MAX_BUFFER_SIZE = 1024 * 1024;
@@ -37,6 +43,9 @@ interface OutputBuffer {
 
 /** Maximum number of agents visible in terminal grid */
 const MAX_VISIBLE_AGENTS = 4;
+
+/** View mode for agent display */
+type ViewMode = "terminal" | "chat";
 
 /** Agent store state */
 interface AgentState {
@@ -54,6 +63,12 @@ interface AgentState {
   lastError: string | null;
   /** Whether initialization failed */
   initializationFailed: boolean;
+  /** Map of agent ID to Claude events received (JSON mode) */
+  agentEvents: Map<AgentId, ClaudeEvent[]>;
+  /** Map of agent ID to pending permission denials (JSON mode) */
+  pendingPermissions: Map<AgentId, PermissionDenial[]>;
+  /** View mode toggle */
+  viewMode: ViewMode;
 }
 
 /** Agent store actions */
@@ -95,6 +110,20 @@ interface AgentActions {
   removeFromVisible: (agentId: AgentId) => void;
   /** Toggle agent visibility in terminal grid */
   toggleAgentVisibility: (agentId: AgentId) => void;
+  /** Get events for an agent (JSON mode) */
+  getAgentEvents: (agentId: AgentId) => ClaudeEvent[];
+  /** Get pending permissions for an agent (JSON mode) */
+  getPendingPermissions: (agentId: AgentId) => PermissionDenial[];
+  /** Clear events for an agent */
+  clearAgentEvents: (agentId: AgentId) => void;
+  /** Set view mode (terminal or chat) */
+  setViewMode: (mode: ViewMode) => void;
+  /** Get agents waiting for permission */
+  getAgentsWaitingForPermission: () => AgentInfo[];
+  /** Get working agents */
+  getWorkingAgents: () => AgentInfo[];
+  /** Get completed agents */
+  getCompletedAgents: () => AgentInfo[];
 }
 
 type AgentStore = AgentState & AgentActions;
@@ -121,6 +150,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   unlistenFns: [],
   lastError: null,
   initializationFailed: false,
+  agentEvents: new Map(),
+  pendingPermissions: new Map(),
+  viewMode: "terminal", // Default to terminal for backward compat
 
   setupEventListeners: async () => {
     const state = get();
@@ -312,13 +344,56 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       );
       unlistenFns.push(unlistenRestarted);
 
+      // Listen for agent:event (JSON mode - structured Claude events)
+      const unlistenEvent = await listen<AgentEventPayload>(
+        "agent:event",
+        (event) => {
+          const { agent_id, event: claudeEvent } = event.payload;
+
+          set((state) => {
+            const newEvents = new Map(state.agentEvents);
+            const existing = newEvents.get(agent_id) ?? [];
+            newEvents.set(agent_id, [...existing, claudeEvent]);
+            return { agentEvents: newEvents };
+          });
+        }
+      );
+      unlistenFns.push(unlistenEvent);
+
+      // Listen for agent:status-changed (JSON mode)
+      const unlistenStatusChanged = await listen<StatusChangePayload>(
+        "agent:status-changed",
+        (event) => {
+          const { agent_id, status, permission_denials } = event.payload;
+          console.log(`[Event] agent:status-changed - ${agent_id} -> ${typeof status === 'string' ? status : 'error'}`);
+
+          set((state) => {
+            const newAgents = new Map(state.agents);
+            const agent = newAgents.get(agent_id);
+            if (agent) {
+              newAgents.set(agent_id, { ...agent, status });
+            }
+
+            const newPermissions = new Map(state.pendingPermissions);
+            if (permission_denials && permission_denials.length > 0) {
+              newPermissions.set(agent_id, permission_denials);
+            } else {
+              newPermissions.delete(agent_id);
+            }
+
+            return { agents: newAgents, pendingPermissions: newPermissions };
+          });
+        }
+      );
+      unlistenFns.push(unlistenStatusChanged);
+
       set({
         listenersActive: true,
         unlistenFns,
         initializationFailed: false,
         lastError: null,
       });
-      console.log("[AgentStore] Event listeners set up");
+      console.log("[AgentStore] Event listeners set up (including JSON mode)");
     } catch (err) {
       cleanupOnError();
       const errorMessage =
@@ -521,5 +596,45 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     } else {
       get().addToVisible(agentId);
     }
+  },
+
+  getAgentEvents: (agentId) => {
+    return get().agentEvents.get(agentId) ?? [];
+  },
+
+  getPendingPermissions: (agentId) => {
+    return get().pendingPermissions.get(agentId) ?? [];
+  },
+
+  clearAgentEvents: (agentId) => {
+    set((state) => {
+      const newEvents = new Map(state.agentEvents);
+      newEvents.delete(agentId);
+      return { agentEvents: newEvents };
+    });
+  },
+
+  setViewMode: (mode) => {
+    set({ viewMode: mode });
+  },
+
+  getAgentsWaitingForPermission: () => {
+    const { agents } = get();
+    return Array.from(agents.values()).filter(
+      (a) => a.status === "waiting_for_permission"
+    );
+  },
+
+  getWorkingAgents: () => {
+    const { agents } = get();
+    return Array.from(agents.values()).filter(
+      (a) =>
+        a.status === "working" || a.status === "running" || a.status === "busy"
+    );
+  },
+
+  getCompletedAgents: () => {
+    const { agents } = get();
+    return Array.from(agents.values()).filter((a) => a.status === "completed");
   },
 }));
