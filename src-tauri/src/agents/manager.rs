@@ -337,6 +337,9 @@ impl AgentManager {
         let pty_handle = Arc::new(PtyHandle::new(pty_pair.master).map_err(AgentError::PtyError)?);
         let child_handle = Arc::new(ChildHandle::new(child));
 
+        // Save output_mode before config is moved
+        let output_mode = config.output_mode.clone();
+
         let handle = AgentHandle {
             id,
             name: name.clone(),
@@ -374,10 +377,13 @@ impl AgentManager {
             }
         }
 
-        // Start output reader task
-        self.start_output_reader(id, pty_handle);
+        // Start appropriate output reader based on mode
+        match output_mode {
+            OutputMode::Terminal => self.start_output_reader(id, pty_handle),
+            OutputMode::Json => self.start_json_output_reader(id, pty_handle),
+        }
 
-        tracing::info!(agent_id = %id, name = %name, "Agent spawned with PTY");
+        tracing::info!(agent_id = %id, name = %name, mode = ?output_mode, "Agent spawned");
         Ok(id)
     }
 
