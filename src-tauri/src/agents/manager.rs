@@ -204,6 +204,10 @@ pub struct AgentHandle {
     pub created_at: DateTime<Utc>,
     /// Configuration used to spawn this agent.
     pub config: AgentConfig,
+    /// Pending permission denials (JSON mode).
+    pub pending_permissions: Vec<super::events::PermissionDenial>,
+    /// Session statistics from result event (JSON mode).
+    pub session_stats: Option<super::events::SessionStats>,
 }
 
 /// Output mode for agent communication.
@@ -344,6 +348,8 @@ impl AgentManager {
             worktree_path: Some(config.working_dir.clone()),
             created_at: Utc::now(),
             config,
+            pending_permissions: Vec::new(),
+            session_stats: None,
         };
 
         {
