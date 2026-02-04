@@ -6,14 +6,20 @@
 /** UUID string type for agent identifiers */
 export type AgentId = string;
 
+/** Output mode for agent communication */
+export type OutputMode = "terminal" | "json";
+
 /** Agent status matching Rust AgentStatus enum (snake_case serialization) */
 export type AgentStatus =
   | "idle"
   | "starting"
   | "running"
   | "busy"
+  | "working"
+  | "waiting_for_permission"
   | "stopping"
   | "stopped"
+  | "completed"
   | { error: string };
 
 /** Event payload for agent:spawned */
@@ -50,6 +56,10 @@ export interface AgentConfig {
   system_prompt?: string;
   env?: Record<string, string>;
   terminal_size?: [number, number];
+  /** Initial prompt to send to the agent */
+  initial_prompt?: string;
+  /** Output mode: "terminal" or "json" (defaults to "json") */
+  output_mode?: OutputMode;
 }
 
 /** Agent info returned by list_agents command */

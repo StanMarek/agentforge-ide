@@ -68,14 +68,20 @@ pub enum AgentStatus {
     Idle,
     /// Agent is starting up.
     Starting,
-    /// Agent is running and ready.
+    /// Agent is running and ready (terminal mode).
     Running,
-    /// Agent is actively processing a request.
+    /// Agent is actively processing (terminal mode).
     Busy,
+    /// Agent is working on a task (JSON mode).
+    Working,
+    /// Agent is waiting for permission approval (JSON mode).
+    WaitingForPermission,
     /// Agent is stopping.
     Stopping,
     /// Agent has stopped.
     Stopped,
+    /// Agent session completed successfully (JSON mode).
+    Completed,
     /// Agent encountered an error.
     Error(String),
 }
@@ -198,6 +204,21 @@ pub struct AgentHandle {
     pub created_at: DateTime<Utc>,
     /// Configuration used to spawn this agent.
     pub config: AgentConfig,
+    /// Pending permission denials (JSON mode).
+    pub pending_permissions: Vec<super::events::PermissionDenial>,
+    /// Session statistics from result event (JSON mode).
+    pub session_stats: Option<super::events::SessionStats>,
+}
+
+/// Output mode for agent communication.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OutputMode {
+    /// Terminal mode - raw PTY output (fallback).
+    Terminal,
+    /// JSON mode - structured stream-json output (default).
+    #[default]
+    Json,
 }
 
 /// Configuration for spawning a new agent.
@@ -220,6 +241,11 @@ pub struct AgentConfig {
     /// Initial terminal size (cols, rows).
     #[serde(default = "default_terminal_size")]
     pub terminal_size: (u16, u16),
+    /// Initial prompt to send to the agent.
+    pub initial_prompt: Option<String>,
+    /// Output mode: terminal or json (defaults to json).
+    #[serde(default)]
+    pub output_mode: OutputMode,
 }
 
 fn default_terminal_size() -> (u16, u16) {
@@ -236,6 +262,8 @@ impl Default for AgentConfig {
             system_prompt: None,
             env: HashMap::new(),
             terminal_size: default_terminal_size(),
+            initial_prompt: None,
+            output_mode: OutputMode::default(),
         }
     }
 }
@@ -309,6 +337,9 @@ impl AgentManager {
         let pty_handle = Arc::new(PtyHandle::new(pty_pair.master).map_err(AgentError::PtyError)?);
         let child_handle = Arc::new(ChildHandle::new(child));
 
+        // Save output_mode before config is moved
+        let output_mode = config.output_mode.clone();
+
         let handle = AgentHandle {
             id,
             name: name.clone(),
@@ -320,6 +351,8 @@ impl AgentManager {
             worktree_path: Some(config.working_dir.clone()),
             created_at: Utc::now(),
             config,
+            pending_permissions: Vec::new(),
+            session_stats: None,
         };
 
         {
@@ -344,10 +377,13 @@ impl AgentManager {
             }
         }
 
-        // Start output reader task
-        self.start_output_reader(id, pty_handle);
+        // Start appropriate output reader based on mode
+        match output_mode {
+            OutputMode::Terminal => self.start_output_reader(id, pty_handle),
+            OutputMode::Json => self.start_json_output_reader(id, pty_handle),
+        }
 
-        tracing::info!(agent_id = %id, name = %name, "Agent spawned with PTY");
+        tracing::info!(agent_id = %id, name = %name, mode = ?output_mode, "Agent spawned");
         Ok(id)
     }
 
@@ -467,6 +503,297 @@ impl AgentManager {
                 }
             }
         });
+    }
+
+    /// Start JSON output reader with dual emission (raw bytes + parsed events).
+    fn start_json_output_reader(&self, agent_id: Uuid, pty_handle: Arc<PtyHandle>) {
+        let agents = Arc::clone(&self.agents);
+        let app_handle = Arc::clone(&self.app_handle);
+
+        tokio::spawn(async move {
+            let reader = match pty_handle.clone_reader().await {
+                Ok(reader) => reader,
+                Err(e) => {
+                    tracing::error!(agent_id = %agent_id, error = %e, "Failed to get PTY reader");
+                    return;
+                }
+            };
+
+            let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
+
+            // Blocking read thread (same pattern as terminal mode)
+            std::thread::spawn(move || {
+                let mut reader = reader;
+                let mut buf = [0u8; 4096];
+
+                loop {
+                    match reader.read(&mut buf) {
+                        Ok(0) => {
+                            tracing::debug!(agent_id = %agent_id, "PTY reader reached EOF");
+                            break;
+                        }
+                        Ok(n) => {
+                            if tx.blocking_send(buf[..n].to_vec()).is_err() {
+                                tracing::debug!(agent_id = %agent_id, "PTY reader channel closed");
+                                break;
+                            }
+                        }
+                        Err(e) => {
+                            tracing::warn!(agent_id = %agent_id, error = %e, "PTY read error");
+                            break;
+                        }
+                    }
+                }
+            });
+
+            let mut line_buffer = String::new();
+
+            while let Some(data) = rx.recv().await {
+                // 1. Always emit raw bytes for terminal fallback
+                Self::emit_raw_output(&app_handle, agent_id, &data).await;
+
+                // 2. Parse JSON lines (use lossy conversion for robustness)
+                let text = match std::str::from_utf8(&data) {
+                    Ok(s) => std::borrow::Cow::Borrowed(s),
+                    Err(e) => {
+                        tracing::debug!(agent_id = %agent_id, error = %e, "Invalid UTF-8 in output, using lossy conversion");
+                        String::from_utf8_lossy(&data)
+                    }
+                };
+
+                line_buffer.push_str(&text);
+
+                // Process complete lines
+                while let Some(newline_pos) = line_buffer.find('\n') {
+                    let line = line_buffer[..newline_pos].trim();
+
+                    if !line.is_empty() {
+                        Self::process_json_line(&agents, &app_handle, agent_id, line).await;
+                    }
+
+                    line_buffer = line_buffer[newline_pos + 1..].to_string();
+                }
+            }
+
+            // Process any remaining partial line
+            if !line_buffer.trim().is_empty() {
+                Self::process_json_line(&agents, &app_handle, agent_id, line_buffer.trim()).await;
+            }
+
+            // Mark agent as stopped
+            Self::mark_agent_stopped(&agents, &app_handle, agent_id).await;
+        });
+    }
+
+    async fn emit_raw_output(
+        app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
+        agent_id: Uuid,
+        data: &[u8],
+    ) {
+        let handle_guard = app_handle.read().await;
+        if let Some(ref handle) = *handle_guard {
+            use tauri::Emitter;
+            if let Err(e) = handle.emit(
+                "agent:output",
+                AgentOutputPayload {
+                    agent_id,
+                    data: data.to_vec(),
+                },
+            ) {
+                tracing::warn!(agent_id = %agent_id, error = %e, "Failed to emit agent:output event");
+            }
+        }
+    }
+
+    async fn process_json_line(
+        agents: &Arc<RwLock<HashMap<Uuid, AgentHandle>>>,
+        app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
+        agent_id: Uuid,
+        line: &str,
+    ) {
+        use super::events::ClaudeEvent;
+
+        let event: ClaudeEvent = match serde_json::from_str(line) {
+            Ok(e) => e,
+            Err(e) => {
+                // Log at warn level for JSON-looking lines (potential format change)
+                // Log at trace level for non-JSON output (expected for some CLI output)
+                if line.starts_with('{') || line.starts_with('[') {
+                    tracing::warn!(
+                        agent_id = %agent_id,
+                        error = %e,
+                        line_preview = %line.chars().take(100).collect::<String>(),
+                        "Failed to parse JSON line - possible format change"
+                    );
+                } else {
+                    tracing::trace!(agent_id = %agent_id, "Non-JSON output line");
+                }
+                return;
+            }
+        };
+
+        // Emit structured event
+        Self::emit_claude_event(app_handle, agent_id, &event).await;
+
+        // Update agent status based on event
+        Self::update_status_from_event(agents, app_handle, agent_id, &event).await;
+    }
+
+    async fn emit_claude_event(
+        app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
+        agent_id: Uuid,
+        event: &super::events::ClaudeEvent,
+    ) {
+        let handle_guard = app_handle.read().await;
+        if let Some(ref handle) = *handle_guard {
+            use tauri::Emitter;
+            if let Err(e) = handle.emit(
+                "agent:event",
+                super::events::AgentEventPayload {
+                    agent_id,
+                    event: event.clone(),
+                },
+            ) {
+                tracing::warn!(agent_id = %agent_id, error = %e, "Failed to emit agent:event");
+            }
+        }
+    }
+
+    /// Update agent status based on Claude event.
+    async fn update_status_from_event(
+        agents: &Arc<RwLock<HashMap<Uuid, AgentHandle>>>,
+        app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
+        agent_id: Uuid,
+        event: &super::events::ClaudeEvent,
+    ) {
+        use super::events::{ClaudeEvent, ResultSubtype, SystemEvent};
+
+        match event {
+            ClaudeEvent::System(sys) => {
+                // Extract session_id from init event
+                if let SystemEvent::Init { session_id, .. } = sys {
+                    let mut agents_lock = agents.write().await;
+                    if let Some(agent) = agents_lock.get_mut(&agent_id) {
+                        agent.claude_session_id = Some(session_id.clone());
+                        agent.status = AgentStatus::Running;
+                    }
+                    drop(agents_lock);
+                    Self::emit_status_change(app_handle, agent_id, AgentStatus::Running, None)
+                        .await;
+                }
+            }
+
+            ClaudeEvent::Assistant(_) => {
+                let should_emit = {
+                    let mut agents_lock = agents.write().await;
+                    if let Some(agent) = agents_lock.get_mut(&agent_id) {
+                        if agent.status != AgentStatus::Working {
+                            agent.status = AgentStatus::Working;
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                }; // Lock released here in all paths
+                if should_emit {
+                    Self::emit_status_change(app_handle, agent_id, AgentStatus::Working, None)
+                        .await;
+                }
+            }
+
+            ClaudeEvent::User(_) => {
+                // User events don't change status directly
+                // Permission denials are confirmed in Result event
+            }
+
+            ClaudeEvent::Result(result) => {
+                let mut agents_lock = agents.write().await;
+                if let Some(agent) = agents_lock.get_mut(&agent_id) {
+                    // Store session stats
+                    agent.session_stats = Some(super::events::SessionStats {
+                        duration_ms: result.duration_ms,
+                        num_turns: result.num_turns,
+                        total_cost_usd: result.total_cost_usd,
+                        input_tokens: result.usage.as_ref().map(|u| u.input_tokens).unwrap_or(0),
+                        output_tokens: result.usage.as_ref().map(|u| u.output_tokens).unwrap_or(0),
+                    });
+
+                    if !result.permission_denials.is_empty() {
+                        agent.pending_permissions = result.permission_denials.clone();
+                        agent.status = AgentStatus::WaitingForPermission;
+                        drop(agents_lock);
+                        Self::emit_status_change(
+                            app_handle,
+                            agent_id,
+                            AgentStatus::WaitingForPermission,
+                            Some(result.permission_denials.clone()),
+                        )
+                        .await;
+                    } else {
+                        let status = match result.subtype {
+                            ResultSubtype::Success => AgentStatus::Completed,
+                            ResultSubtype::Error => AgentStatus::Error(result.result.clone()),
+                            ResultSubtype::Interrupted => AgentStatus::Stopped,
+                        };
+                        agent.status = status.clone();
+                        drop(agents_lock);
+                        Self::emit_status_change(app_handle, agent_id, status, None).await;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Emit status change event to frontend.
+    async fn emit_status_change(
+        app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
+        agent_id: Uuid,
+        status: AgentStatus,
+        permission_denials: Option<Vec<super::events::PermissionDenial>>,
+    ) {
+        let handle_guard = app_handle.read().await;
+        if let Some(ref handle) = *handle_guard {
+            use tauri::Emitter;
+            if let Err(e) = handle.emit(
+                "agent:status-changed",
+                super::events::StatusChangePayload {
+                    agent_id,
+                    status: status.clone(),
+                    permission_denials,
+                },
+            ) {
+                tracing::warn!(agent_id = %agent_id, status = ?status, error = %e, "Failed to emit agent:status-changed");
+            }
+        }
+    }
+
+    /// Mark agent as stopped and emit event.
+    async fn mark_agent_stopped(
+        agents: &Arc<RwLock<HashMap<Uuid, AgentHandle>>>,
+        app_handle: &Arc<RwLock<Option<tauri::AppHandle>>>,
+        agent_id: Uuid,
+    ) {
+        {
+            let mut agents_lock = agents.write().await;
+            if let Some(agent) = agents_lock.get_mut(&agent_id)
+                && !matches!(
+                    agent.status,
+                    AgentStatus::Stopped | AgentStatus::Error(_) | AgentStatus::Completed
+                )
+            {
+                agent.status = AgentStatus::Stopped;
+            }
+        }
+
+        let handle_guard = app_handle.read().await;
+        if let Some(ref handle) = *handle_guard {
+            use tauri::Emitter;
+            if let Err(e) = handle.emit("agent:stopped", AgentStoppedPayload { agent_id }) {
+                tracing::warn!(agent_id = %agent_id, error = %e, "Failed to emit agent:stopped");
+            }
+        }
     }
 
     /// Stop an agent by ID.
