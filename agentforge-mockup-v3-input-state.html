@@ -1,0 +1,1377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgentForge v3 - Input Required State</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      /* Softer backgrounds */
+      --bg-primary: #161616;
+      --bg-secondary: #1c1c1c;
+      --bg-tertiary: #242424;
+      --bg-elevated: #2a2a2a;
+      --bg-hover: #333333;
+      --bg-chat: #161616;
+      --border-color: #303030;
+      --border-subtle: #252525;
+
+      /* Softer text */
+      --text-primary: #e0e0e0;
+      --text-secondary: #a0a0a0;
+      --text-muted: #606060;
+
+      /* Softer accents */
+      --accent-primary: #c9775a;
+      --accent-primary-light: #d8907a;
+      --accent-primary-muted: rgba(201, 119, 90, 0.12);
+
+      /* Softer semantic colors */
+      --color-success: #5a9a50;
+      --color-success-muted: rgba(90, 154, 80, 0.12);
+      --color-info: #5090c0;
+      --color-info-muted: rgba(80, 144, 192, 0.12);
+      --color-warning: #c0b060;
+      --color-warning-muted: rgba(192, 176, 96, 0.12);
+      --color-error: #c06060;
+      --color-error-muted: rgba(192, 96, 96, 0.12);
+      --color-purple: #a080b0;
+      --color-purple-muted: rgba(160, 128, 176, 0.12);
+      --color-cyan: #50a0a0;
+
+      /* Chat bubbles */
+      --user-bubble: #1e3a50;
+      --assistant-bubble: #242424;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      height: 100vh;
+      overflow: hidden;
+      font-size: 13px;
+    }
+
+    .app-container {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* Title Bar */
+    .title-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 16px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+      -webkit-app-region: drag;
+    }
+
+    .title-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+
+    .logo-icon {
+      width: 20px;
+      height: 20px;
+      background: var(--accent-primary);
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: white;
+    }
+
+    .window-controls {
+      display: flex;
+      gap: 8px;
+    }
+
+    .window-btn {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: none;
+    }
+
+    .window-btn.close { background: #ff5f57; }
+    .window-btn.minimize { background: #febc2e; }
+    .window-btn.maximize { background: #28c840; }
+
+    .title-bar-center {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      background: var(--bg-tertiary);
+      border-radius: 4px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .status-pill.attention {
+      background: var(--accent-primary-muted);
+      color: var(--accent-primary);
+    }
+
+    /* Diff stats in header */
+    .diff-stats {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-family: 'SF Mono', monospace;
+    }
+
+    .diff-stat {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .diff-stat.added { color: var(--color-success); }
+    .diff-stat.removed { color: var(--color-error); }
+
+    /* Main Layout */
+    .main-layout {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* Sidebar Nav */
+    .sidebar-nav {
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--text-secondary);
+      transition: background 0.1s;
+    }
+
+    .nav-item:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .nav-icon {
+      font-size: 12px;
+      opacity: 0.7;
+    }
+
+    /* Threads Section */
+    .threads-section {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+
+    .threads-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .threads-title {
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .threads-actions {
+      display: flex;
+      gap: 6px;
+      font-size: 12px;
+    }
+
+    .threads-action {
+      cursor: pointer;
+      opacity: 0.6;
+    }
+
+    .threads-action:hover {
+      opacity: 1;
+    }
+
+    /* Project Tree */
+    .project-item {
+      margin-bottom: 4px;
+    }
+
+    .project-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--text-secondary);
+      transition: background 0.1s;
+    }
+
+    .project-header:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .project-icon {
+      font-size: 12px;
+      opacity: 0.7;
+    }
+
+    .project-name {
+      flex: 1;
+      font-weight: 500;
+    }
+
+    /* Thread Items */
+    .thread-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px 6px 28px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--text-secondary);
+      transition: background 0.1s;
+    }
+
+    .thread-item:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .thread-item.active {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
+
+    .thread-status {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .thread-status.running {
+      background: var(--color-info);
+    }
+
+    .thread-status.waiting {
+      background: var(--accent-primary);
+      animation: pulse-status 1.5s ease-in-out infinite;
+    }
+
+    .thread-status.idle {
+      background: transparent;
+      border: 1px solid var(--text-muted);
+    }
+
+    @keyframes pulse-status {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .thread-name {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .thread-time {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Main Content Area */
+    .main-content {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .content-area {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* Agents Sidebar */
+    .sidebar-left {
+      width: 220px;
+      background: rgba(26, 26, 26, 0.9);
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      backdrop-filter: blur(8px);
+    }
+
+    .sidebar-header {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .sidebar-title {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+
+    .new-agent-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      width: 100%;
+      padding: 6px 10px;
+      background: var(--accent-primary);
+      color: white;
+      border: none;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .new-agent-btn:hover {
+      background: var(--accent-primary-light);
+    }
+
+    /* Attention Section */
+    .attention-section {
+      padding: 6px 8px;
+      background: var(--accent-primary-muted);
+      border-bottom: 1px solid rgba(201, 119, 90, 0.15);
+    }
+
+    .attention-header {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 6px;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--accent-primary);
+    }
+
+    .attention-count {
+      background: var(--accent-primary);
+      color: white;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 9px;
+    }
+
+    /* Agent List */
+    .agent-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px;
+    }
+
+    .agent-section-title {
+      font-size: 9px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 8px 6px 4px;
+    }
+
+    .agent-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+      margin-bottom: 2px;
+      transition: background 0.1s;
+    }
+
+    .agent-item:hover {
+      background: var(--bg-tertiary);
+    }
+
+    .agent-item.active {
+      background: var(--bg-tertiary);
+      box-shadow: inset 2px 0 0 var(--accent-primary);
+    }
+
+    .agent-item.needs-input {
+      background: var(--accent-primary-muted);
+    }
+
+    .agent-item.needs-input.active {
+      box-shadow: inset 2px 0 0 var(--accent-primary);
+    }
+
+    /* Status Indicators */
+    .agent-status-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      flex-shrink: 0;
+    }
+
+    .agent-status-icon.working {
+      background: var(--color-success-muted);
+      color: var(--color-success);
+    }
+
+    .agent-status-icon.waiting {
+      background: var(--accent-primary-muted);
+      color: var(--accent-primary);
+    }
+
+    .agent-status-icon.completed {
+      background: var(--color-info-muted);
+      color: var(--color-info);
+    }
+
+    .agent-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .agent-name {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .agent-status-text {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    .agent-status-text.working { color: var(--color-success); }
+    .agent-status-text.waiting { color: var(--accent-primary); }
+
+    .agent-branch {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 9px;
+      color: var(--color-purple);
+      margin-top: 2px;
+    }
+
+    .agent-branch svg {
+      width: 9px;
+      height: 9px;
+    }
+
+    /* Center - Chat Area */
+    .chat-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--bg-chat);
+    }
+
+    /* Chat Header */
+    .chat-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .chat-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .chat-status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .chat-status-dot.waiting {
+      background: var(--accent-primary);
+      animation: pulse-dot 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .chat-agent-name {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .chat-branch-badge {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px;
+      background: var(--bg-tertiary);
+      border-radius: 3px;
+      font-size: 10px;
+      color: var(--color-purple);
+    }
+
+    .chat-controls {
+      display: flex;
+      gap: 5px;
+    }
+
+    .chat-btn {
+      padding: 4px 8px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      color: var(--text-muted);
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .chat-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-secondary);
+    }
+
+    .chat-btn.stop {
+      color: var(--color-error);
+    }
+
+    /* Input Request Banner */
+    .input-request-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--accent-primary-muted);
+      border-bottom: 2px solid var(--accent-primary);
+    }
+
+    .input-request-icon {
+      width: 28px;
+      height: 28px;
+      background: var(--accent-primary);
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 14px;
+    }
+
+    .input-request-content {
+      flex: 1;
+    }
+
+    .input-request-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-primary);
+      margin-bottom: 1px;
+    }
+
+    .input-request-prompt {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    /* Chat Messages */
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Message Bubble */
+    .message {
+      display: flex;
+      gap: 10px;
+      max-width: 85%;
+    }
+
+    .message.user {
+      align-self: flex-end;
+      flex-direction: row-reverse;
+    }
+
+    .message.assistant {
+      align-self: flex-start;
+    }
+
+    .message-avatar {
+      width: 26px;
+      height: 26px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+
+    .message.user .message-avatar {
+      background: var(--color-info);
+      color: white;
+    }
+
+    .message.assistant .message-avatar {
+      background: var(--accent-primary);
+      color: white;
+    }
+
+    .message-content {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .message-bubble {
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .message.user .message-bubble {
+      background: var(--user-bubble);
+      border-bottom-right-radius: 2px;
+    }
+
+    .message.assistant .message-bubble {
+      background: var(--assistant-bubble);
+      border: 1px solid var(--border-color);
+      border-bottom-left-radius: 2px;
+    }
+
+    .message-bubble code {
+      background: var(--bg-primary);
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-family: 'SF Mono', monospace;
+      font-size: 12px;
+    }
+
+    .message-time {
+      font-size: 10px;
+      color: var(--text-muted);
+      padding: 0 4px;
+    }
+
+    /* Tool Card */
+    .tool-card {
+      background: var(--bg-tertiary);
+      border-radius: 5px;
+      border: 1px solid var(--border-color);
+      overflow: hidden;
+    }
+
+    .tool-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .tool-card-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .tool-icon {
+      width: 16px;
+      height: 16px;
+      border-radius: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+    }
+
+    .tool-icon.read { background: var(--color-info-muted); color: var(--color-info); }
+    .tool-icon.bash { background: var(--color-purple-muted); color: var(--color-purple); }
+
+    .tool-status {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 3px;
+    }
+
+    .tool-status.completed {
+      background: var(--color-success-muted);
+      color: var(--color-success);
+    }
+
+    .tool-card-body {
+      padding: 8px 10px;
+      font-family: 'SF Mono', monospace;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .tool-filepath {
+      color: var(--color-cyan);
+    }
+
+    /* Permission Card */
+    .permission-card {
+      background: var(--bg-tertiary);
+      border: 1px solid var(--accent-primary);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .permission-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--accent-primary-muted);
+      border-bottom: 1px solid var(--accent-primary);
+    }
+
+    .permission-icon {
+      width: 22px;
+      height: 22px;
+      background: var(--accent-primary);
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 11px;
+    }
+
+    .permission-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-primary);
+    }
+
+    .permission-body {
+      padding: 12px;
+    }
+
+    .permission-description {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+      line-height: 1.5;
+    }
+
+    .permission-details {
+      background: var(--bg-primary);
+      border-radius: 4px;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      font-family: 'SF Mono', monospace;
+      font-size: 11px;
+    }
+
+    .permission-detail-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .permission-detail-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .permission-detail-label {
+      color: var(--text-muted);
+      min-width: 60px;
+    }
+
+    .permission-detail-value {
+      color: var(--color-cyan);
+    }
+
+    .permission-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .permission-btn {
+      flex: 1;
+      padding: 7px 12px;
+      border: none;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .permission-btn.approve {
+      background: var(--color-success);
+      color: white;
+    }
+
+    .permission-btn.approve:hover {
+      opacity: 0.9;
+    }
+
+    .permission-btn.deny {
+      background: var(--bg-secondary);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-color);
+    }
+
+    .permission-btn.deny:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    /* Chat Input - Active */
+    .chat-input-container {
+      padding: 10px 14px;
+      background: var(--bg-secondary);
+      border-top: 1px solid var(--border-color);
+    }
+
+    .chat-input-container.active {
+      border-top: 2px solid var(--accent-primary);
+      background: linear-gradient(180deg, var(--accent-primary-muted), var(--bg-secondary));
+    }
+
+    .quick-responses {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .quick-response-btn {
+      padding: 5px 10px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      color: var(--text-secondary);
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .quick-response-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+      border-color: var(--accent-primary);
+    }
+
+    .quick-response-btn.approve {
+      color: var(--color-success);
+      border-color: rgba(90, 154, 80, 0.3);
+    }
+
+    .quick-response-btn.approve:hover {
+      background: var(--color-success-muted);
+      border-color: var(--color-success);
+    }
+
+    .chat-input-wrapper {
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+    }
+
+    .chat-input {
+      flex: 1;
+      padding: 9px 11px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-size: 13px;
+      resize: none;
+      outline: none;
+      min-height: 38px;
+      line-height: 1.4;
+      font-family: inherit;
+    }
+
+    .chat-input:focus {
+      border-color: var(--accent-primary);
+    }
+
+    .chat-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .chat-send-btn {
+      width: 38px;
+      height: 38px;
+      background: var(--accent-primary);
+      border: none;
+      border-radius: 6px;
+      color: white;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .chat-send-btn:hover {
+      background: var(--accent-primary-light);
+    }
+
+    /* Right Sidebar placeholder */
+    .sidebar-right {
+      width: 260px;
+      background: var(--bg-secondary);
+      border-left: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .sidebar-placeholder-icon {
+      font-size: 24px;
+      margin-bottom: 6px;
+      opacity: 0.5;
+    }
+
+    /* Terminal Pane */
+    .terminal-pane {
+      background: var(--bg-secondary);
+      border-top: 1px solid var(--border-color);
+    }
+
+    .terminal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      background: var(--bg-tertiary);
+      border-bottom: 1px solid var(--border-color);
+      cursor: pointer;
+    }
+
+    .terminal-header:hover {
+      background: var(--bg-hover);
+    }
+
+    .terminal-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .terminal-title-icon {
+      font-size: 10px;
+    }
+
+    .terminal-path {
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    .terminal-toggle {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .terminal-content {
+      height: 100px;
+      padding: 10px 12px;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      overflow: auto;
+      background: var(--bg-primary);
+    }
+
+    .terminal-line {
+      color: var(--text-secondary);
+    }
+
+    .terminal-prompt {
+      color: var(--color-success);
+    }
+
+    .terminal-cursor {
+      display: inline-block;
+      width: 7px;
+      height: 14px;
+      background: var(--text-secondary);
+      animation: blink 1s step-end infinite;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+
+    /* Keyboard Shortcuts Bar */
+    .shortcuts-bar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 5px 14px;
+      background: var(--bg-secondary);
+      border-top: 1px solid var(--border-color);
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .shortcut {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .shortcut kbd {
+      padding: 2px 4px;
+      background: var(--bg-tertiary);
+      border-radius: 2px;
+      font-family: inherit;
+      font-size: 9px;
+    }
+
+    .shortcut.highlight kbd {
+      background: var(--accent-primary-muted);
+      color: var(--accent-primary);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Title Bar -->
+    <div class="title-bar">
+      <div class="title-bar-left">
+        <div class="window-controls">
+          <button class="window-btn close"></button>
+          <button class="window-btn minimize"></button>
+          <button class="window-btn maximize"></button>
+        </div>
+        <div class="logo">
+          <div class="logo-icon">⚡</div>
+          <span>AgentForge</span>
+        </div>
+      </div>
+      <div class="title-bar-center">
+        <div class="status-pill">3 agents</div>
+        <div class="status-pill attention">1 needs input</div>
+      </div>
+      <div class="diff-stats">
+        <span class="diff-stat added">+156</span>
+        <span class="diff-stat removed">-42</span>
+      </div>
+    </div>
+
+    <!-- Main Layout -->
+    <div class="main-layout">
+      <!-- Main Content -->
+      <div class="main-content">
+        <div class="content-area">
+          <!-- Sidebar -->
+          <div class="sidebar-left">
+            <!-- Nav Items -->
+            <div class="sidebar-nav">
+              <div class="nav-item">
+                <span class="nav-icon">✎</span>
+                <span>New thread</span>
+              </div>
+              <div class="nav-item">
+                <span class="nav-icon">⏱</span>
+                <span>Automations</span>
+              </div>
+              <div class="nav-item">
+                <span class="nav-icon">✦</span>
+                <span>Skills</span>
+              </div>
+            </div>
+
+            <!-- Threads Section -->
+            <div class="threads-section">
+              <div class="threads-header">
+                <span class="threads-title">Threads</span>
+                <div class="threads-actions">
+                  <span class="threads-action">📁</span>
+                  <span class="threads-action">≡</span>
+                </div>
+              </div>
+
+              <!-- Project: agentic-ide -->
+              <div class="project-item">
+                <div class="project-header">
+                  <span class="project-icon">⌃</span>
+                  <span class="project-name">agentic-ide</span>
+                </div>
+                <div class="thread-item active">
+                  <span class="thread-status waiting"></span>
+                  <span class="thread-name">Auth Feature</span>
+                  <span class="thread-time">1m</span>
+                </div>
+                <div class="thread-item">
+                  <span class="thread-status running"></span>
+                  <span class="thread-name">Frontend Refactor</span>
+                  <span class="thread-time">3m</span>
+                </div>
+                <div class="thread-item">
+                  <span class="thread-status idle"></span>
+                  <span class="thread-name">Database Migration</span>
+                  <span class="thread-time">15m</span>
+                </div>
+              </div>
+
+              <!-- Project: website-redesign -->
+              <div class="project-item">
+                <div class="project-header">
+                  <span class="project-icon">⌃</span>
+                  <span class="project-name">website-redesign</span>
+                </div>
+                <div class="thread-item">
+                  <span class="thread-status idle"></span>
+                  <span class="thread-name">Landing page</span>
+                  <span class="thread-time">2h</span>
+                </div>
+              </div>
+
+              <!-- Project: api-v2 -->
+              <div class="project-item">
+                <div class="project-header">
+                  <span class="project-icon">⌃</span>
+                  <span class="project-name">api-v2</span>
+                </div>
+                <div class="thread-item">
+                  <span class="thread-status idle"></span>
+                  <span class="thread-name">Endpoint migration</span>
+                  <span class="thread-time">1d</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Center - Chat Area -->
+          <div class="chat-area">
+            <!-- Chat Header -->
+            <div class="chat-header">
+              <div class="chat-title">
+                <div class="chat-status-dot waiting"></div>
+                <span class="chat-agent-name">Auth Feature</span>
+                <span class="chat-branch-badge">
+                  <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>
+                  </svg>
+                  agent-auth
+                </span>
+              </div>
+              <div class="chat-controls">
+                <button class="chat-btn stop">Stop</button>
+              </div>
+            </div>
+
+            <!-- Input Request Banner -->
+            <div class="input-request-banner">
+              <div class="input-request-icon">!</div>
+              <div class="input-request-content">
+                <div class="input-request-title">Agent needs your input</div>
+                <div class="input-request-prompt">Permission required to run npm install</div>
+              </div>
+            </div>
+
+            <!-- Chat Messages -->
+            <div class="chat-messages">
+              <!-- User Message -->
+              <div class="message user">
+                <div class="message-avatar">U</div>
+                <div class="message-content">
+                  <div class="message-bubble">
+                    Add JWT authentication to the API. Create login and logout endpoints, and add middleware for protected routes.
+                  </div>
+                  <div class="message-time">2:45 PM</div>
+                </div>
+              </div>
+
+              <!-- Assistant Message -->
+              <div class="message assistant">
+                <div class="message-avatar">C</div>
+                <div class="message-content">
+                  <div class="message-bubble">
+                    I'll implement JWT authentication for your API. Let me start by checking the current project structure and then install the necessary dependencies.
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tool Use: Read -->
+              <div class="message assistant">
+                <div class="message-avatar">C</div>
+                <div class="message-content">
+                  <div class="tool-card">
+                    <div class="tool-card-header">
+                      <div class="tool-card-name">
+                        <div class="tool-icon read">R</div>
+                        <span>Read</span>
+                      </div>
+                      <div class="tool-status completed">✓ Done</div>
+                    </div>
+                    <div class="tool-card-body">
+                      <div class="tool-filepath">package.json</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Assistant continues -->
+              <div class="message assistant">
+                <div class="message-avatar">C</div>
+                <div class="message-content">
+                  <div class="message-bubble">
+                    I see you're using Express. I'll need to install <code>jsonwebtoken</code> and <code>bcrypt</code> for JWT handling and password hashing.
+                  </div>
+                </div>
+              </div>
+
+              <!-- Permission Request -->
+              <div class="message assistant">
+                <div class="message-avatar">C</div>
+                <div class="message-content">
+                  <div class="permission-card">
+                    <div class="permission-header">
+                      <div class="permission-icon">⚡</div>
+                      <div class="permission-title">Permission Required</div>
+                    </div>
+                    <div class="permission-body">
+                      <div class="permission-description">
+                        I need to run a bash command to install the required npm packages. This will modify your <code>package.json</code> and <code>node_modules</code>.
+                      </div>
+                      <div class="permission-details">
+                        <div class="permission-detail-row">
+                          <span class="permission-detail-label">Command:</span>
+                          <span class="permission-detail-value">npm install jsonwebtoken bcrypt</span>
+                        </div>
+                        <div class="permission-detail-row">
+                          <span class="permission-detail-label">Directory:</span>
+                          <span class="permission-detail-value">/Users/dev/myapp</span>
+                        </div>
+                      </div>
+                      <div class="permission-actions">
+                        <button class="permission-btn deny">Deny</button>
+                        <button class="permission-btn approve">Approve</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Chat Input - Active -->
+            <div class="chat-input-container active">
+              <div class="quick-responses">
+                <button class="quick-response-btn approve">✓ Yes, proceed</button>
+                <button class="quick-response-btn">Skip this step</button>
+                <button class="quick-response-btn">Use yarn instead</button>
+              </div>
+              <div class="chat-input-wrapper">
+                <textarea class="chat-input" placeholder="Type your response..." rows="1"></textarea>
+                <button class="chat-send-btn">↑</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Sidebar - Placeholder -->
+          <div class="sidebar-right">
+            <div class="sidebar-placeholder-icon">📋</div>
+            <div>Git panel available</div>
+            <div style="font-size: 10px; margin-top: 4px; opacity: 0.7;">Switch to a working agent</div>
+          </div>
+        </div>
+
+        <!-- Terminal Pane -->
+        <div class="terminal-pane">
+          <div class="terminal-header">
+            <div class="terminal-title">
+              <span class="terminal-title-icon">▶</span>
+              <span>Terminal</span>
+              <span class="terminal-path">/agentic-ide</span>
+            </div>
+            <span class="terminal-toggle">⌘`</span>
+          </div>
+          <div class="terminal-content">
+            <div class="terminal-line"><span class="terminal-prompt">❯</span> git status</div>
+            <div class="terminal-line" style="color: var(--color-success);">On branch agent-auth</div>
+            <div class="terminal-line">Changes to be committed:</div>
+            <div class="terminal-line" style="color: var(--color-success);">  modified: src/routes/auth.ts</div>
+            <div class="terminal-line"><span class="terminal-prompt">❯</span> <span class="terminal-cursor"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Keyboard Shortcuts Bar -->
+    <div class="shortcuts-bar">
+      <div class="shortcut"><kbd>⌘</kbd><kbd>N</kbd> New Agent</div>
+      <div class="shortcut highlight"><kbd>⌘</kbd><kbd>Y</kbd> Approve</div>
+      <div class="shortcut"><kbd>Esc</kbd> Deny</div>
+      <div class="shortcut"><kbd>⌘</kbd><kbd>`</kbd> Terminal</div>
+      <div class="shortcut"><kbd>⌘</kbd><kbd>↵</kbd> Send</div>
+    </div>
+  </div>
+</body>
+</html>
