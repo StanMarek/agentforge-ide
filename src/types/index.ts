@@ -5,6 +5,7 @@
 export type {
   AgentId,
   AgentStatus,
+  OutputMode,
   AgentSpawnedPayload,
   AgentOutputPayload,
   AgentStoppedPayload,
@@ -17,3 +18,25 @@ export type {
   RestartResponse,
   TerminalSize,
 } from "./agent";
+
+export type {
+  ClaudeEvent,
+  SystemEvent,
+  SystemInitEvent,
+  SystemHookStartedEvent,
+  SystemHookResponseEvent,
+  AssistantEvent,
+  AssistantMessage,
+  ContentBlock,
+  UsageInfo,
+  UserEvent,
+  UserMessage,
+  ToolResultBlock,
+  ResultEvent,
+  ResultSubtype,
+  PermissionDenial,
+  AgentEventPayload,
+  AgentStatusExtended,
+  StatusChangePayload,
+  SessionStats,
+} from "./events";
