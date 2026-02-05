@@ -214,8 +214,11 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
   const agents = useAgentStore((state) => state.agents);
   const visibleAgentIds = useAgentStore((state) => state.visibleAgentIds);
   const spawnAgent = useAgentStore((state) => state.spawnAgent);
+  // Filter agents waiting for permission directly from state
   const agentsNeedingInput = useAgentStore((state) =>
-    state.getAgentsWaitingForPermission()
+    Array.from(state.agents.values()).filter(
+      (a) => a.status === "waiting_for_permission"
+    )
   );
 
   // Form state
