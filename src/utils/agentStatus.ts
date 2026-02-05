@@ -20,11 +20,14 @@ export interface StatusDisplayProps {
 export const STATUS_COLORS: Record<string, StatusDisplayProps> = {
   running: { color: "#9ece6a", glow: true },
   busy: { color: "#7aa2f7", pulse: true },
+  working: { color: "#7aa2f7", pulse: true },
   starting: { color: "#e0af68", pulse: true },
   stopping: { color: "#e0af68", pulse: true },
   stopped: { color: "#565f89" },
   idle: { color: "#565f89" },
   error: { color: "#f7768e" },
+  waiting_for_permission: { color: "#e0af68", glow: true, pulse: true },
+  completed: { color: "#7aa2f7", glow: false, pulse: false },
 };
 
 /** Get status display properties for an agent status */
