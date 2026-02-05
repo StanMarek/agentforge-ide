@@ -40,3 +40,12 @@ export type {
   StatusChangePayload,
   SessionStats,
 } from "./events";
+
+export type {
+  ToolStatus,
+  ToolUseBlock,
+  TextBlock,
+  MessageContent,
+  MessageRole,
+  ChatMessage,
+} from "./messages";
