@@ -354,6 +354,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         "agent:event",
         (event) => {
           const { agent_id, event: claudeEvent } = event.payload;
+          console.log(`[Event] agent:event - ${agent_id}`, claudeEvent);
 
           set((state) => {
             const newEvents = new Map(state.agentEvents);
@@ -487,8 +488,10 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   },
 
   sendInput: async (agentId, input) => {
+    console.log(`[sendInput] Sending to ${agentId}:`, input);
     try {
       await invoke("send_agent_input", { id: agentId, input });
+      console.log(`[sendInput] Success for ${agentId}`);
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : "Failed to send input";

@@ -1,16 +1,22 @@
 //! Agent lifecycle management.
 //!
 //! Handles spawning, stopping, and I/O routing for Claude Code agents.
+//!
+//! Two process modes are supported:
+//! - **Terminal mode**: Uses PTY for full terminal emulation (xterm.js compatible)
+//! - **JSON mode**: Uses piped stdin/stdout for streaming JSON (no TTY)
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::PathBuf;
+use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use thiserror::Error;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{Mutex, RwLock};
 use uuid::Uuid;
 
@@ -142,6 +148,52 @@ impl std::fmt::Debug for PtyHandle {
     }
 }
 
+/// Thread-safe wrapper for piped process I/O (JSON mode).
+///
+/// Uses tokio async I/O instead of PTY for non-terminal interaction.
+/// This prevents Claude Code from detecting a TTY and launching its TUI.
+pub struct PipedHandle {
+    stdin: Mutex<Option<tokio::process::ChildStdin>>,
+    process_id: Option<u32>,
+}
+
+impl PipedHandle {
+    /// Create a new piped handle from a tokio child process.
+    pub fn new(mut child: tokio::process::Child) -> Self {
+        let stdin = child.stdin.take();
+        let process_id = child.id();
+        Self {
+            stdin: Mutex::new(stdin),
+            process_id,
+        }
+    }
+
+    /// Write data to the process stdin.
+    pub async fn write(&self, data: &[u8]) -> std::io::Result<()> {
+        let mut stdin_guard = self.stdin.lock().await;
+        if let Some(ref mut stdin) = *stdin_guard {
+            stdin.write_all(data).await?;
+            stdin.flush().await?;
+            Ok(())
+        } else {
+            Err(std::io::Error::other("Stdin not available"))
+        }
+    }
+
+    /// Get the process ID.
+    pub fn process_id(&self) -> Option<u32> {
+        self.process_id
+    }
+}
+
+impl std::fmt::Debug for PipedHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PipedHandle")
+            .field("process_id", &self.process_id)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Thread-safe wrapper for PTY child process handle.
 ///
 /// Child is Send but not Sync, so we wrap it in a Mutex
@@ -192,10 +244,12 @@ pub struct AgentHandle {
     pub status: AgentStatus,
     /// Associated session for persistence.
     pub session: Session,
-    /// The agent's process handle (wrapped for thread safety).
+    /// The agent's PTY process handle (Terminal mode only).
     pub process: Option<Arc<ChildHandle>>,
-    /// PTY master handle for I/O (wrapped for thread safety).
+    /// PTY master handle for I/O (Terminal mode only).
     pub pty_master: Option<Arc<PtyHandle>>,
+    /// Piped process handle for I/O (JSON mode only).
+    pub piped_handle: Option<Arc<PipedHandle>>,
     /// Claude Code session ID for --resume functionality.
     pub claude_session_id: Option<String>,
     /// Path to the agent's assigned worktree.
@@ -310,49 +364,21 @@ impl AgentManager {
         let id = Uuid::new_v4();
         let session = Session::new(id, name.clone());
 
-        // Create PTY with configured size
-        let pty_system = native_pty_system();
-        let pty_pair = pty_system
-            .openpty(PtySize {
-                rows: config.terminal_size.1,
-                cols: config.terminal_size.0,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(|e| AgentError::PtyError(e.to_string()))?;
-
-        // Build Claude Code command
-        let cmd = Self::build_claude_command(&config);
-
-        // Spawn child process in PTY slave
-        let child = pty_pair
-            .slave
-            .spawn_command(cmd)
-            .map_err(|e| AgentError::SpawnFailed(e.to_string()))?;
-
-        // Explicitly drop the slave - keeping it open can prevent the child from receiving EOF
-        drop(pty_pair.slave);
-
-        // Wrap PTY master and child for thread-safe access
-        let pty_handle = Arc::new(PtyHandle::new(pty_pair.master).map_err(AgentError::PtyError)?);
-        let child_handle = Arc::new(ChildHandle::new(child));
-
-        // Save output_mode before config is moved
+        // Save output_mode before config is potentially moved
         let output_mode = config.output_mode.clone();
 
-        let handle = AgentHandle {
-            id,
-            name: name.clone(),
-            status: AgentStatus::Running,
-            session,
-            process: Some(child_handle),
-            pty_master: Some(Arc::clone(&pty_handle)),
-            claude_session_id: None,
-            worktree_path: Some(config.working_dir.clone()),
-            created_at: Utc::now(),
-            config,
-            pending_permissions: Vec::new(),
-            session_stats: None,
+        // Spawn differently based on output mode:
+        // - Terminal mode: Use PTY for xterm.js compatibility
+        // - JSON mode: Use piped stdin/stdout to prevent TUI
+        let handle = match output_mode {
+            OutputMode::Terminal => {
+                self.spawn_terminal_agent(id, name.clone(), session, config)
+                    .await?
+            }
+            OutputMode::Json => {
+                self.spawn_json_agent(id, name.clone(), session, config)
+                    .await?
+            }
         };
 
         {
@@ -377,26 +403,167 @@ impl AgentManager {
             }
         }
 
-        // Start appropriate output reader based on mode
-        match output_mode {
-            OutputMode::Terminal => self.start_output_reader(id, pty_handle),
-            OutputMode::Json => self.start_json_output_reader(id, pty_handle),
-        }
-
         tracing::info!(agent_id = %id, name = %name, mode = ?output_mode, "Agent spawned");
         Ok(id)
     }
 
-    /// Build the Claude Code command with configured options.
-    fn build_claude_command(config: &AgentConfig) -> CommandBuilder {
-        let mut cmd = CommandBuilder::new("claude");
+    /// Spawn an agent in Terminal mode using PTY (for xterm.js compatibility).
+    async fn spawn_terminal_agent(
+        &self,
+        id: Uuid,
+        name: String,
+        session: Session,
+        config: AgentConfig,
+    ) -> Result<AgentHandle, AgentError> {
+        // Create PTY with configured size
+        let pty_system = native_pty_system();
+        let pty_pair = pty_system
+            .openpty(PtySize {
+                rows: config.terminal_size.1,
+                cols: config.terminal_size.0,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(|e| AgentError::PtyError(e.to_string()))?;
 
-        // Required flags for programmatic interaction
-        cmd.arg("--output-format");
-        cmd.arg("stream-json");
+        // Build Claude Code command for terminal mode (no JSON flags)
+        let cmd = Self::build_terminal_command(&config);
+
+        // Spawn child process in PTY slave
+        let child = pty_pair
+            .slave
+            .spawn_command(cmd)
+            .map_err(|e| AgentError::SpawnFailed(e.to_string()))?;
+
+        // Explicitly drop the slave - keeping it open can prevent the child from receiving EOF
+        drop(pty_pair.slave);
+
+        // Wrap PTY master and child for thread-safe access
+        let pty_handle = Arc::new(PtyHandle::new(pty_pair.master).map_err(AgentError::PtyError)?);
+        let child_handle = Arc::new(ChildHandle::new(child));
+
+        // Start PTY output reader
+        self.start_output_reader(id, pty_handle.clone());
+
+        Ok(AgentHandle {
+            id,
+            name,
+            status: AgentStatus::Running,
+            session,
+            process: Some(child_handle),
+            pty_master: Some(pty_handle),
+            piped_handle: None,
+            claude_session_id: None,
+            worktree_path: Some(config.working_dir.clone()),
+            created_at: Utc::now(),
+            config,
+            pending_permissions: Vec::new(),
+            session_stats: None,
+        })
+    }
+
+    /// Spawn an agent in JSON mode using piped stdin/stdout.
+    ///
+    /// This avoids PTY to prevent Claude Code from detecting a TTY and launching its TUI.
+    async fn spawn_json_agent(
+        &self,
+        id: Uuid,
+        name: String,
+        session: Session,
+        config: AgentConfig,
+    ) -> Result<AgentHandle, AgentError> {
+        // Build tokio command with piped I/O (no TTY)
+        let mut cmd = tokio::process::Command::new("claude");
+
+        // JSON streaming flags
+        cmd.arg("--output-format").arg("stream-json");
+        cmd.arg("--input-format").arg("stream-json");
         cmd.arg("--verbose");
 
         // Optional configuration
+        if let Some(ref model) = config.model {
+            cmd.arg("--model").arg(model);
+        }
+
+        if let Some(max_turns) = config.max_turns {
+            cmd.arg("--max-turns").arg(max_turns.to_string());
+        }
+
+        for tool in &config.allowed_tools {
+            cmd.arg("--allowedTools").arg(tool);
+        }
+
+        if let Some(ref prompt) = config.system_prompt {
+            cmd.arg("--system-prompt").arg(prompt);
+        }
+
+        // Set working directory and environment
+        cmd.current_dir(&config.working_dir);
+        for (key, value) in &config.env {
+            cmd.env(key, value);
+        }
+
+        // Configure piped I/O (no TTY = no TUI)
+        cmd.stdin(Stdio::piped());
+        cmd.stdout(Stdio::piped());
+        cmd.stderr(Stdio::piped());
+
+        // Spawn the process
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| AgentError::SpawnFailed(e.to_string()))?;
+
+        // Take stdout for reading before moving child
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| AgentError::SpawnFailed("Failed to capture stdout".to_string()))?;
+
+        // Create piped handle (takes stdin)
+        let piped_handle = Arc::new(PipedHandle::new(child));
+
+        // Start JSON output reader for piped stdout
+        self.start_piped_json_reader(id, stdout);
+
+        // Send initial greeting message
+        let init_message = serde_json::json!({
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": [{
+                    "type": "text",
+                    "text": "You are starting a new session. Wait for the user to give you a task. Respond with a brief greeting."
+                }]
+            }
+        });
+        let init_line = format!("{}\n", init_message);
+        tracing::debug!(agent_id = %id, message = %init_line.trim(), "Sending initial JSON message");
+        if let Err(e) = piped_handle.write(init_line.as_bytes()).await {
+            tracing::warn!(agent_id = %id, error = %e, "Failed to send initial message");
+        }
+
+        Ok(AgentHandle {
+            id,
+            name,
+            status: AgentStatus::Running,
+            session,
+            process: None, // No PTY child handle for piped mode
+            pty_master: None,
+            piped_handle: Some(piped_handle),
+            claude_session_id: None,
+            worktree_path: Some(config.working_dir.clone()),
+            created_at: Utc::now(),
+            config,
+            pending_permissions: Vec::new(),
+            session_stats: None,
+        })
+    }
+
+    /// Build the Claude Code command for Terminal mode (no JSON flags).
+    fn build_terminal_command(config: &AgentConfig) -> CommandBuilder {
+        let mut cmd = CommandBuilder::new("claude");
+
+        // Terminal mode - just basic configuration, no streaming JSON flags
         if let Some(ref model) = config.model {
             cmd.arg("--model");
             cmd.arg(model);
@@ -561,6 +728,11 @@ impl AgentManager {
                     }
                 };
 
+                // Log raw output for debugging
+                if !text.is_empty() {
+                    tracing::debug!(agent_id = %agent_id, raw_output = %text.chars().take(200).collect::<String>(), "Raw PTY output");
+                }
+
                 line_buffer.push_str(&text);
 
                 // Process complete lines
@@ -579,6 +751,40 @@ impl AgentManager {
             if !line_buffer.trim().is_empty() {
                 Self::process_json_line(&agents, &app_handle, agent_id, line_buffer.trim()).await;
             }
+
+            // Mark agent as stopped
+            Self::mark_agent_stopped(&agents, &app_handle, agent_id).await;
+        });
+    }
+
+    /// Start JSON output reader for piped stdout (JSON mode).
+    ///
+    /// Uses async tokio I/O instead of blocking PTY reads.
+    fn start_piped_json_reader(&self, agent_id: Uuid, stdout: tokio::process::ChildStdout) {
+        let agents = Arc::clone(&self.agents);
+        let app_handle = Arc::clone(&self.app_handle);
+
+        tokio::spawn(async move {
+            let reader = BufReader::new(stdout);
+            let mut lines = reader.lines();
+
+            while let Ok(Some(line)) = lines.next_line().await {
+                // Log raw output for debugging
+                if !line.is_empty() {
+                    tracing::debug!(agent_id = %agent_id, raw_output = %line.chars().take(200).collect::<String>(), "Raw piped output");
+                }
+
+                // Emit raw bytes for terminal fallback (if ever needed)
+                let data = line.as_bytes().to_vec();
+                Self::emit_raw_output(&app_handle, agent_id, &data).await;
+
+                // Process JSON line
+                if !line.trim().is_empty() {
+                    Self::process_json_line(&agents, &app_handle, agent_id, line.trim()).await;
+                }
+            }
+
+            tracing::debug!(agent_id = %agent_id, "Piped stdout reader reached EOF");
 
             // Mark agent as stopped
             Self::mark_agent_stopped(&agents, &app_handle, agent_id).await;
@@ -1105,24 +1311,56 @@ impl AgentManager {
     }
 
     /// Send input to an agent's PTY.
+    /// For JSON mode agents, input is wrapped in stream-json format.
+    /// Send input to an agent.
+    ///
+    /// For JSON mode, input is formatted as stream-json.
+    /// For Terminal mode, input is sent raw to the PTY.
     pub async fn send_input(&self, id: Uuid, input: &str) -> Result<(), AgentError> {
         let agents = self.agents.read().await;
         let agent = agents.get(&id).ok_or(AgentError::NotFound(id))?;
 
-        if let Some(ref pty_handle) = agent.pty_master {
-            // Write input bytes to PTY using the wrapped writer
-            pty_handle
-                .write(input.as_bytes())
+        // Check for piped handle first (JSON mode)
+        if let Some(ref piped_handle) = agent.piped_handle {
+            // Format input as stream-json (Anthropic API format)
+            let json_input = serde_json::json!({
+                "type": "user",
+                "message": {
+                    "role": "user",
+                    "content": [{
+                        "type": "text",
+                        "text": input
+                    }]
+                }
+            });
+            let input_line = format!("{}\n", json_input);
+
+            piped_handle
+                .write(input_line.as_bytes())
                 .await
                 .map_err(AgentError::IoError)?;
 
-            tracing::trace!(agent_id = %id, bytes = input.len(), "Sent input to agent PTY");
-            Ok(())
-        } else {
-            Err(AgentError::PtyError(
-                "No PTY available for agent".to_string(),
-            ))
+            tracing::debug!(agent_id = %id, input = %input, "Sent JSON input to agent (piped)");
+            return Ok(());
         }
+
+        // Fall back to PTY handle (Terminal mode)
+        if let Some(ref pty_handle) = agent.pty_master {
+            // For terminal mode, send raw input (add newline)
+            let raw_input = format!("{}\n", input);
+
+            pty_handle
+                .write(raw_input.as_bytes())
+                .await
+                .map_err(AgentError::IoError)?;
+
+            tracing::debug!(agent_id = %id, input = %input, "Sent raw input to agent (PTY)");
+            return Ok(());
+        }
+
+        Err(AgentError::PtyError(
+            "No I/O handle available for agent".to_string(),
+        ))
     }
 
     /// Resize an agent's terminal.
