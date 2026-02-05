@@ -1,7 +1,7 @@
 /**
- * AgentPanel - Terminal wrapper with header bar for agent management.
+ * AgentPanel - Chat interface wrapper with header bar for agent management.
  *
- * Displays an agent terminal with a header showing:
+ * Displays an agent chat panel with a header showing:
  * - Status indicator (colored dot based on agent status)
  * - Agent name
  * - Stop button (visible when running/busy/starting)
@@ -9,7 +9,7 @@
  */
 
 import { useAgentStore } from "../stores/agentStore";
-import { AgentTerminal } from "./AgentTerminal";
+import { ChatPanel } from "./chat";
 import { getStatusProps, getStatusText } from "../utils/agentStatus";
 import type { AgentId } from "../types/agent";
 
@@ -23,7 +23,7 @@ export interface AgentPanelProps {
 }
 
 /**
- * Terminal panel with header bar for agent management.
+ * Chat panel with header bar for agent management.
  */
 export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps) {
   const agent = useAgentStore((state) => state.agents.get(agentId));
@@ -114,9 +114,9 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
         </div>
       </div>
 
-      {/* Terminal container */}
+      {/* Content - Chat panel */}
       <div className="flex-1 min-h-0">
-        <AgentTerminal agentId={agentId} />
+        <ChatPanel agentId={agentId} />
       </div>
     </div>
   );
