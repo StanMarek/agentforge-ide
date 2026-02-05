@@ -1,12 +1,8 @@
 /**
- * CodeBlock - Syntax highlighted code display.
+ * CodeBlock - Code display component.
  *
- * Uses react-syntax-highlighter with oneDark theme for consistent
- * code rendering in chat messages and tool results.
+ * Displays code in a monospace font with basic styling.
  */
-
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
-import { oneDark } from "react-syntax-highlighter/dist/cjs/styles/prism";
 
 interface CodeBlockProps {
   code: string;
@@ -16,25 +12,16 @@ interface CodeBlockProps {
 
 export function CodeBlock({
   code,
-  language = "text",
   maxHeight = "200px",
 }: CodeBlockProps) {
   return (
-    <div className="rounded overflow-hidden" style={{ maxHeight }}>
-      <SyntaxHighlighter
-        language={language}
-        style={oneDark}
-        customStyle={{
-          margin: 0,
-          padding: "0.75rem",
-          fontSize: "0.8125rem",
-          background: "#1a1b26",
-          maxHeight,
-          overflow: "auto",
-        }}
-      >
+    <div
+      className="rounded overflow-auto bg-[#1a1b26] p-3"
+      style={{ maxHeight }}
+    >
+      <pre className="text-xs text-[#a9b1d6] font-mono whitespace-pre-wrap m-0">
         {code}
-      </SyntaxHighlighter>
+      </pre>
     </div>
   );
 }
