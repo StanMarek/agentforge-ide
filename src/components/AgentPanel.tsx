@@ -10,6 +10,7 @@
 
 import { useAgentStore } from "../stores/agentStore";
 import { AgentTerminal } from "./AgentTerminal";
+import { ChatPanel } from "./chat";
 import { getStatusProps, getStatusText } from "../utils/agentStatus";
 import type { AgentId } from "../types/agent";
 
@@ -29,6 +30,8 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
   const agent = useAgentStore((state) => state.agents.get(agentId));
   const stopAgent = useAgentStore((state) => state.stopAgent);
   const removeFromVisible = useAgentStore((state) => state.removeFromVisible);
+  const viewMode = useAgentStore((state) => state.viewMode);
+  const setViewMode = useAgentStore((state) => state.setViewMode);
 
   if (!agent) {
     return (
@@ -78,6 +81,30 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
           </span>
         </div>
 
+        {/* View mode toggle */}
+        <div className="flex items-center gap-1 mx-2 border border-[#3b4261] rounded overflow-hidden">
+          <button
+            onClick={() => setViewMode("terminal")}
+            className={`px-2 py-0.5 text-xs transition-colors ${
+              viewMode === "terminal"
+                ? "bg-[#3b4261] text-[#c0caf5]"
+                : "text-[#565f89] hover:text-[#a9b1d6]"
+            }`}
+          >
+            Terminal
+          </button>
+          <button
+            onClick={() => setViewMode("chat")}
+            className={`px-2 py-0.5 text-xs transition-colors ${
+              viewMode === "chat"
+                ? "bg-[#3b4261] text-[#c0caf5]"
+                : "text-[#565f89] hover:text-[#a9b1d6]"
+            }`}
+          >
+            Chat
+          </button>
+        </div>
+
         {/* Action buttons */}
         <div className="flex items-center gap-1 shrink-0">
           {/* Stop button */}
@@ -115,9 +142,13 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
         </div>
       </div>
 
-      {/* Terminal container - flex-1 with min-h-0 for proper flex shrinking */}
+      {/* Content - Terminal or Chat based on viewMode */}
       <div className="flex-1 min-h-0">
-        <AgentTerminal agentId={agentId} />
+        {viewMode === "chat" ? (
+          <ChatPanel agentId={agentId} />
+        ) : (
+          <AgentTerminal agentId={agentId} />
+        )}
       </div>
     </div>
   );
