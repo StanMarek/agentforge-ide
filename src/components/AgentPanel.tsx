@@ -30,8 +30,8 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
   const agent = useAgentStore((state) => state.agents.get(agentId));
   const stopAgent = useAgentStore((state) => state.stopAgent);
   const removeFromVisible = useAgentStore((state) => state.removeFromVisible);
-  const viewMode = useAgentStore((state) => state.viewMode);
-  const setViewMode = useAgentStore((state) => state.setViewMode);
+  const viewMode = useAgentStore((state) => state.agentViewModes.get(agentId) ?? "terminal");
+  const setAgentViewMode = useAgentStore((state) => state.setAgentViewMode);
 
   if (!agent) {
     return (
@@ -81,10 +81,10 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
           </span>
         </div>
 
-        {/* View mode toggle */}
+        {/* View mode toggle (per-agent) */}
         <div className="flex items-center gap-1 mx-2 border border-[#3b4261] rounded overflow-hidden">
           <button
-            onClick={() => setViewMode("terminal")}
+            onClick={() => setAgentViewMode(agentId, "terminal")}
             className={`px-2 py-0.5 text-xs transition-colors ${
               viewMode === "terminal"
                 ? "bg-[#3b4261] text-[#c0caf5]"
@@ -94,7 +94,7 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
             Terminal
           </button>
           <button
-            onClick={() => setViewMode("chat")}
+            onClick={() => setAgentViewMode(agentId, "chat")}
             className={`px-2 py-0.5 text-xs transition-colors ${
               viewMode === "chat"
                 ? "bg-[#3b4261] text-[#c0caf5]"

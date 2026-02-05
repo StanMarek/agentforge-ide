@@ -45,6 +45,8 @@ export function convertEventsToMessages(events: ClaudeEvent[]): ChatMessage[] {
   }
 
   // Second pass: build messages from assistant events
+  // Use event index as stable timestamp to avoid re-render issues
+  let messageIndex = 0;
   for (const event of events) {
     if (event.type === "assistant") {
       const assistantEvent = event as AssistantEvent;
@@ -73,7 +75,7 @@ export function convertEventsToMessages(events: ClaudeEvent[]): ChatMessage[] {
           id: assistantEvent.message.id,
           role: "assistant",
           content,
-          timestamp: Date.now(), // Events don't have timestamp, use current
+          timestamp: messageIndex++, // Stable index-based ordering
         });
       }
     }

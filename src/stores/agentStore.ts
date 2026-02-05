@@ -48,7 +48,7 @@ interface OutputBuffer {
 const MAX_VISIBLE_AGENTS = 4;
 
 /** View mode for agent display */
-type ViewMode = "terminal" | "chat";
+export type ViewMode = "terminal" | "chat";
 
 /** Agent store state */
 interface AgentState {
@@ -70,8 +70,8 @@ interface AgentState {
   agentEvents: Map<AgentId, ClaudeEvent[]>;
   /** Map of agent ID to pending permission denials (JSON mode) */
   pendingPermissions: Map<AgentId, PermissionDenial[]>;
-  /** View mode toggle */
-  viewMode: ViewMode;
+  /** Map of agent ID to view mode (per-agent toggle) */
+  agentViewModes: Map<AgentId, ViewMode>;
 }
 
 /** Agent store actions */
@@ -119,8 +119,10 @@ interface AgentActions {
   getPendingPermissions: (agentId: AgentId) => PermissionDenial[];
   /** Clear events for an agent */
   clearAgentEvents: (agentId: AgentId) => void;
-  /** Set view mode (terminal or chat) */
-  setViewMode: (mode: ViewMode) => void;
+  /** Set view mode for a specific agent */
+  setAgentViewMode: (agentId: AgentId, mode: ViewMode) => void;
+  /** Get view mode for a specific agent (defaults to terminal) */
+  getAgentViewMode: (agentId: AgentId) => ViewMode;
   /** Get agents waiting for permission */
   getAgentsWaitingForPermission: () => AgentInfo[];
   /** Get working agents */
@@ -155,7 +157,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   initializationFailed: false,
   agentEvents: new Map(),
   pendingPermissions: new Map(),
-  viewMode: "terminal", // Default to terminal for backward compat
+  agentViewModes: new Map(), // Per-agent view mode, defaults to terminal
 
   setupEventListeners: async () => {
     const state = get();
@@ -624,8 +626,16 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     });
   },
 
-  setViewMode: (mode) => {
-    set({ viewMode: mode });
+  setAgentViewMode: (agentId, mode) => {
+    set((state) => {
+      const newViewModes = new Map(state.agentViewModes);
+      newViewModes.set(agentId, mode);
+      return { agentViewModes: newViewModes };
+    });
+  },
+
+  getAgentViewMode: (agentId) => {
+    return get().agentViewModes.get(agentId) ?? "terminal";
   },
 
   getAgentsWaitingForPermission: () => {

@@ -16,12 +16,13 @@ interface MessageListProps {
 export function MessageList({ messages }: MessageListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll to bottom on new messages
+  // Auto-scroll to bottom on new messages or message content updates
+  // Using messages reference directly to catch tool result updates
   useEffect(() => {
     if (containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
     }
-  }, [messages.length]);
+  }, [messages]);
 
   if (messages.length === 0) {
     return (

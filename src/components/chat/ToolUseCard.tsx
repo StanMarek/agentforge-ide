@@ -2,7 +2,7 @@
  * ToolUseCard - Displays a tool use with status and results.
  *
  * Shows tool name, icon, input preview, status badge, and results
- * in a collapsible card format.
+ * in a compact card format.
  */
 
 import type { ToolUseBlock } from "../../types/messages";
@@ -57,14 +57,14 @@ export function ToolUseCard({ tool }: ToolUseCardProps) {
         </div>
       )}
 
-      {/* Result (if completed) */}
-      {tool.result && tool.status === "completed" && (
+      {/* Result (if completed successfully) */}
+      {tool.result && tool.status === "completed" && !tool.isError && (
         <div className="border-t border-[#3b4261]">
           <CodeBlock code={tool.result.slice(0, 500)} maxHeight="100px" />
         </div>
       )}
 
-      {/* Error display */}
+      {/* Error display (mutually exclusive with success result) */}
       {tool.isError && tool.result && (
         <div className="px-3 py-2 bg-[#f7768e]/10 text-[#f7768e] text-xs">
           {tool.result.slice(0, 200)}

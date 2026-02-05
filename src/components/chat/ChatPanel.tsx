@@ -28,16 +28,28 @@ export function ChatPanel({ agentId }: ChatPanelProps) {
   const isWaitingForPermission = agent?.status === "waiting_for_permission";
   const firstDenial = pendingPermissions[0];
 
-  const handleSend = (message: string) => {
-    sendInput(agentId, message);
+  const handleSend = async (message: string) => {
+    try {
+      await sendInput(agentId, message);
+    } catch (err) {
+      console.error(`Failed to send input to agent ${agentId}:`, err);
+    }
   };
 
-  const handleApprove = () => {
-    sendInput(agentId, "yes");
+  const handleApprove = async () => {
+    try {
+      await sendInput(agentId, "yes");
+    } catch (err) {
+      console.error(`Failed to approve permission for agent ${agentId}:`, err);
+    }
   };
 
-  const handleDeny = () => {
-    sendInput(agentId, "no");
+  const handleDeny = async () => {
+    try {
+      await sendInput(agentId, "no");
+    } catch (err) {
+      console.error(`Failed to deny permission for agent ${agentId}:`, err);
+    }
   };
 
   return (
