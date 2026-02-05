@@ -10,7 +10,6 @@
 
 import { useAgentStore } from "../stores/agentStore";
 import { AgentTerminal } from "./AgentTerminal";
-import { ChatPanel } from "./chat";
 import { getStatusProps, getStatusText } from "../utils/agentStatus";
 import type { AgentId } from "../types/agent";
 
@@ -30,8 +29,6 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
   const agent = useAgentStore((state) => state.agents.get(agentId));
   const stopAgent = useAgentStore((state) => state.stopAgent);
   const removeFromVisible = useAgentStore((state) => state.removeFromVisible);
-  const viewMode = useAgentStore((state) => state.agentViewModes.get(agentId) ?? "terminal");
-  const setAgentViewMode = useAgentStore((state) => state.setAgentViewMode);
 
   if (!agent) {
     return (
@@ -51,7 +48,6 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
   const isStoppable = statusText === "running" || statusText === "busy" || statusText === "starting";
 
   const handleStop = () => {
-    // Let errors propagate to store's lastError handling (displays error toast)
     stopAgent(agentId);
   };
 
@@ -79,30 +75,6 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
           <span className="text-[#c0caf5] text-sm font-medium truncate">
             {agent.name}
           </span>
-        </div>
-
-        {/* View mode toggle (per-agent) */}
-        <div className="flex items-center gap-1 mx-2 border border-[#3b4261] rounded overflow-hidden">
-          <button
-            onClick={() => setAgentViewMode(agentId, "terminal")}
-            className={`px-2 py-0.5 text-xs transition-colors ${
-              viewMode === "terminal"
-                ? "bg-[#3b4261] text-[#c0caf5]"
-                : "text-[#565f89] hover:text-[#a9b1d6]"
-            }`}
-          >
-            Terminal
-          </button>
-          <button
-            onClick={() => setAgentViewMode(agentId, "chat")}
-            className={`px-2 py-0.5 text-xs transition-colors ${
-              viewMode === "chat"
-                ? "bg-[#3b4261] text-[#c0caf5]"
-                : "text-[#565f89] hover:text-[#a9b1d6]"
-            }`}
-          >
-            Chat
-          </button>
         </div>
 
         {/* Action buttons */}
@@ -142,13 +114,9 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
         </div>
       </div>
 
-      {/* Content - Terminal or Chat based on viewMode */}
+      {/* Terminal container */}
       <div className="flex-1 min-h-0">
-        {viewMode === "chat" ? (
-          <ChatPanel agentId={agentId} />
-        ) : (
-          <AgentTerminal agentId={agentId} />
-        )}
+        <AgentTerminal agentId={agentId} />
       </div>
     </div>
   );

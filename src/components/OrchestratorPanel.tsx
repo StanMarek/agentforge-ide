@@ -214,12 +214,6 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
   const agents = useAgentStore((state) => state.agents);
   const visibleAgentIds = useAgentStore((state) => state.visibleAgentIds);
   const spawnAgent = useAgentStore((state) => state.spawnAgent);
-  // Filter agents waiting for permission directly from state
-  const agentsNeedingInput = useAgentStore((state) =>
-    Array.from(state.agents.values()).filter(
-      (a) => a.status === "waiting_for_permission"
-    )
-  );
 
   // Form state
   const [showForm, setShowForm] = useState(false);
@@ -260,21 +254,14 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
     <div className={`flex flex-col h-full bg-[#1a1b26] border-r border-[#3b4261] ${className}`}>
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-3 border-b border-[#3b4261] shrink-0">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-[#c0caf5]">
-            Agents
-            {runningCount > 0 && (
-              <span className="ml-2 px-1.5 py-0.5 text-xs bg-[#9ece6a] text-[#1a1b26] rounded-full">
-                {runningCount}
-              </span>
-            )}
-          </h2>
-          {agentsNeedingInput.length > 0 && (
-            <span className="px-2 py-0.5 rounded text-xs bg-[#e0af68]/20 text-[#e0af68]">
-              {agentsNeedingInput.length} needs input
+        <h2 className="text-sm font-semibold text-[#c0caf5]">
+          Agents
+          {runningCount > 0 && (
+            <span className="ml-2 px-1.5 py-0.5 text-xs bg-[#9ece6a] text-[#1a1b26] rounded-full">
+              {runningCount}
             </span>
           )}
-        </div>
+        </h2>
         <button
           onClick={() => setShowForm(!showForm)}
           className="px-2.5 py-1 text-xs font-medium bg-[#7aa2f7] text-[#1a1b26] rounded hover:bg-[#89b4fa] transition-colors"
