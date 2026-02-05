@@ -110,11 +110,11 @@ function ChatPanelContent({ agentId }: ChatPanelProps) {
       {/* Input */}
       <ChatInput
         onSend={handleSend}
-        disabled={!isWaitingForPermission}
+        disabled={false}
         placeholder={
           isWaitingForPermission
             ? "Respond to permission request..."
-            : "Agent is working..."
+            : "Send a message to the agent..."
         }
       />
     </div>
