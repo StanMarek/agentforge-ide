@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**AgentForge** is a high-performance desktop IDE for orchestrating multiple AI coding agents (Claude Code instances) in parallel. Built with Tauri 2.0 (Rust backend) and React (TypeScript frontend).
+**AgentForge** is a high-performance desktop IDE for orchestrating multiple AI coding agents (Claude Code instances) in parallel. Built with Tauri 2.0 (Rust backend) and React (TypeScript frontend). Agents run via `claude --output-format stream-json` and output is rendered as a structured chat UI.
 
 ## Build & Development Commands
 
@@ -23,19 +23,26 @@ cargo clippy
 cargo fmt
 
 # Frontend checks
-npm run lint
-npm run format
+npm run lint          # ESLint
+npm run lint:fix      # ESLint with auto-fix
+npm run format        # Prettier write
+npm run format:check  # Prettier check only
+
+# Frontend only (no Rust backend)
+npm run dev           # Vite dev server
+npm run build         # tsc + vite build
+npm run preview       # Preview production build
 ```
 
 ## Commit Convention
 
 Use gitmoji in commit messages:
-- 🎉 `:tada:` - Initial commit
 - ✨ `:sparkles:` - New feature
 - 🐛 `:bug:` - Bug fix
 - 📝 `:memo:` - Documentation
 - ♻️ `:recycle:` - Refactor
 - 🔧 `:wrench:` - Configuration
+- 🎉 `:tada:` - Initial commit
 
 Branching strategy:
 - `main` - production branch
@@ -46,93 +53,174 @@ Branching strategy:
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    React Frontend (WebView)                  │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌────────────────┐  │
-│  │ Agent 1  │ │ Agent 2  │ │ Agent N  │ │  Orchestrator  │  │
-│  │ Terminal │ │ Terminal │ │ Terminal │ │     Panel      │  │
-│  │ (xterm)  │ │ (xterm)  │ │ (xterm)  │ │                │  │
-│  └──────────┴─┴──────────┴─┴──────────┴─┴────────────────┘  │
-│                         Tauri IPC                            │
-├──────────────────────────────────────────────────────────────┤
-│                    Rust Backend (Tauri Core)                 │
-│  ┌─────────────┐ ┌─────────────┐ ┌─────────────────────────┐│
-│  │ Agent       │ │ Session     │ │ Workspace Manager       ││
-│  │ Manager     │ │ Store       │ │ (Git Worktrees)         ││
-│  └─────────────┘ └─────────────┘ └─────────────────────────┘│
-│  ┌──────────────────────────────────────────────────────────┐│
-│  │              Process Pool (tokio + portable-pty)          ││
-│  │   [Claude 1 PTY] [Claude 2 PTY] [Claude N PTY]           ││
-│  └──────────────────────────────────────────────────────────┘│
-└──────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────┐
+│  React Frontend (WebView)                                        │
+│  ┌────────────────────────────────────────────────────────────┐  │
+│  │  V3 Layout: LeftSidebar | MainChat | RightSidebar          │  │
+│  │  Legacy:    AgentTerminalGrid | OrchestratorPanel          │  │
+│  ├────────────────────────────────────────────────────────────┤  │
+│  │  ChatPanel (primary) + AgentTerminal (xterm.js fallback)   │  │
+│  │  - MessageList → MessageBubble, ToolUseCard, CodeBlock     │  │
+│  │  - PermissionCard, QuickResponses, InputRequestBanner      │  │
+│  │  - MarkdownRenderer (react-markdown + prismjs)             │  │
+│  └────────────────────────────────────────────────────────────┘  │
+│                          Tauri IPC                                │
+├──────────────────────────────────────────────────────────────────┤
+│  Rust Backend (Tauri Core)                                       │
+│  ┌──────────────┐ ┌──────────────┐ ┌──────────────────────────┐ │
+│  │ AgentManager  │ │ SessionStore │ │ WorkspaceManager         │ │
+│  │ (JSON stream  │ │ (persistence)│ │ (Git Worktrees)          │ │
+│  │  + PTY dual)  │ │              │ │                          │ │
+│  └──────────────┘ └──────────────┘ └──────────────────────────┘ │
+│  ┌──────────────────────────────────────────────────────────────┐│
+│  │  Process Pool (tokio)                                        ││
+│  │  JSON mode: claude --output-format stream-json (stdout JSONL)││
+│  │  PTY mode:  portable-pty (terminal fallback)                 ││
+│  └──────────────────────────────────────────────────────────────┘│
+└──────────────────────────────────────────────────────────────────┘
 ```
 
 ## Directory Structure
 
 ```
 agentforge/
-├── src-tauri/                    # Rust backend
+├── src-tauri/                           # Rust backend
 │   ├── Cargo.toml
 │   ├── tauri.conf.json
 │   └── src/
-│       ├── main.rs               # Entry point, Tauri builder setup
-│       ├── state.rs              # AppState, AgentHandle, AgentStatus
+│       ├── main.rs                      # Entry point
+│       ├── lib.rs                       # Library root, Tauri builder setup
+│       ├── state.rs                     # AppState (sessions + workspace)
 │       ├── agents/
-│       │   ├── manager.rs        # AgentManager: spawn, stop, resize, I/O
-│       │   └── session.rs        # Session persistence
+│       │   ├── manager.rs              # AgentManager: spawn, stop, I/O, JSON parsing
+│       │   ├── events.rs              # Claude JSON event types (system, assistant, user, result)
+│       │   └── session.rs             # Session persistence (SessionData, SessionMetadata)
 │       ├── commands/
-│       │   ├── agent_commands.rs # Tauri commands for agent operations
-│       │   ├── git_commands.rs   # Tauri commands for git operations
-│       │   └── workspace_commands.rs
+│       │   ├── agent_commands.rs      # spawn, stop, restart, input, resize, status, list
+│       │   ├── git_commands.rs        # git status, diff, stage, unstage, commit
+│       │   └── workspace_commands.rs  # worktree CRUD
 │       ├── git/
-│       │   └── manager.rs        # GitManager: status, diff, stage, commits
+│       │   └── manager.rs             # GitManager
 │       └── workspace/
-│           └── worktree.rs       # Git worktree management
-├── src/                          # React frontend
-│   ├── App.tsx                   # Main layout with PanelGroup
+│           ├── worktree.rs            # Git worktree management
+│           └── types.rs               # WorkspaceInfo type
+├── src/                                 # React frontend
+│   ├── App.tsx                          # Main layout, error boundary, UI mode toggle
 │   ├── main.tsx
+│   ├── types/
+│   │   ├── agent.ts                    # AgentId, AgentStatus, OutputMode, AgentConfig
+│   │   ├── events.ts                   # ClaudeEvent, SystemEvent, AssistantEvent, etc.
+│   │   └── messages.ts                 # ChatMessage, ToolUseBlock, MessageContent
 │   ├── components/
-│   │   ├── AgentTerminal.tsx     # xterm.js wrapper
-│   │   ├── AgentPanel.tsx        # Single agent view with header
-│   │   ├── OrchestratorPanel.tsx # Agent creation/management sidebar
-│   │   └── git/                  # Git UI components
+│   │   ├── AgentTerminal.tsx           # xterm.js wrapper (terminal fallback)
+│   │   ├── AgentPanel.tsx              # Agent view with header + view mode toggle
+│   │   ├── AgentTerminalGrid.tsx       # Grid layout for multiple agents
+│   │   ├── OrchestratorPanel.tsx       # Agent management sidebar
+│   │   ├── chat/
+│   │   │   ├── ChatPanel.tsx           # Main chat interface container
+│   │   │   ├── ChatInput.tsx           # User input component
+│   │   │   ├── MessageList.tsx         # Message display list
+│   │   │   ├── MessageBubble.tsx       # Individual message rendering
+│   │   │   ├── ToolUseCard.tsx         # Tool execution card with status
+│   │   │   ├── CodeBlock.tsx           # Syntax-highlighted code (prismjs)
+│   │   │   ├── MarkdownRenderer.tsx    # Markdown → React (react-markdown + remark-gfm)
+│   │   │   ├── PermissionCard.tsx      # Permission approve/deny card
+│   │   │   ├── QuickResponses.tsx      # Quick response buttons (yes/no/approve)
+│   │   │   └── InputRequestBanner.tsx  # "Agent needs input" banner
+│   │   ├── orchestrator/
+│   │   │   ├── AgentCard.tsx           # Agent status card
+│   │   │   └── StatusBadge.tsx         # Visual status indicator
+│   │   └── v3/
+│   │       ├── V3Shell.tsx             # V3 three-panel layout container
+│   │       ├── TitleBar.tsx            # Top title bar
+│   │       ├── LeftSidebar.tsx         # Agent/thread list sidebar
+│   │       ├── MainChat.tsx            # Central chat area
+│   │       └── RightSidebar.tsx        # Right sidebar
 │   ├── stores/
-│   │   ├── agentStore.ts         # Zustand: agents, spawn, stop, I/O
-│   │   └── gitStore.ts           # Zustand: git status, diff, staging
-│   └── hooks/
-│       └── useTauriEvents.ts     # Event listener setup
+│   │   └── agentStore.ts              # Zustand: agents, events, permissions, view modes
+│   ├── hooks/
+│   │   ├── useTauriEvents.ts          # Event listener setup/teardown
+│   │   ├── useAgentOutput.ts          # Output subscription hook
+│   │   ├── useAgentMessages.ts        # Events → ChatMessage conversion
+│   │   └── useKeyboardShortcuts.ts    # Global keyboard shortcuts
+│   ├── utils/
+│   │   ├── eventConverter.ts          # ClaudeEvent → ChatMessage[] converter
+│   │   ├── agentStatus.ts            # Status helpers, getStatusCategory()
+│   │   ├── agentThreads.ts           # Thread-related utilities
+│   │   └── toolStyles.ts             # Tool styling utilities
+│   └── styles/
+│       └── prism-agentforge.css       # Prism.js syntax highlighting theme
+├── docs/
+│   ├── claude-json-format.md          # Claude --output-format stream-json documentation
+│   └── json-samples/                  # Captured JSON output samples
+├── MIGRATION_PLAN.md                   # Terminal → Chat architecture migration plan
+├── AGENT_ORCHESTRATOR_PHASE1_PLAN.md   # Original Phase 1 plan
 └── package.json
 ```
 
 ## Key Patterns
 
-### Backend State Management
-- Use `Arc<RwLock<AppState>>` for shared state across async tasks
-- Agent operations are async via tokio
-- PTY output is streamed to frontend via Tauri events
+### Agent Output Modes
+Agents support two output modes (`OutputMode` in `AgentConfig`):
+- **`json`** (primary): `claude --output-format stream-json` — structured JSONL on stdout, parsed into `ClaudeEvent` types
+- **`terminal`** (fallback): Traditional PTY via `portable-pty` — raw bytes rendered in xterm.js
+
+The backend uses **dual emission**: JSON events are emitted on `agent:event` while raw bytes are simultaneously emitted on `agent:output` for terminal fallback.
+
+### Event System
+- `agent:event` — Structured `ClaudeEvent` payloads (system, assistant, user, result)
+- `agent:output` — Raw PTY bytes (for terminal mode)
+- `agent:spawned` — Agent started
+- `agent:stopped` — Agent terminated
+- `agent:restarted` — Agent restarted
+- `agent:status-changed` — Status transition with permission denial data
+
+### Status Detection
+Status is derived from JSON events in `manager.rs:update_status_from_event()`:
+- **Working**: On `assistant` events
+- **WaitingForPermission**: When `result.permission_denials` is non-empty
+- **Completed**: When `result` event with empty `permission_denials`
+
+### Frontend State (Zustand - `agentStore.ts`)
+Key state slices:
+- `agentEvents: Map<AgentId, ClaudeEvent[]>` — parsed JSON events per agent
+- `pendingPermissions: Map<AgentId, PermissionDenial[]>` — permission requests awaiting response
+- `agentViewModes: Map<AgentId, ViewMode>` — terminal vs chat per agent
+- `sentMessages: Map<AgentId, SentMessage[]>` — user-sent messages
+- `activeAgentId` — currently focused agent
 
 ### Frontend-Backend Communication
 - Use `invoke()` from `@tauri-apps/api/core` for commands
 - Use `listen()` from `@tauri-apps/api/event` for streaming events
-- Event names: `agent:output`, `agent:spawned`, `agent:stopped`, `git:status-changed`
+
+### UI Modes
+- **Legacy mode** (default): `AgentTerminalGrid` + `OrchestratorPanel` sidebar
+- **V3 mode**: Three-panel chat layout (`V3Shell` with `LeftSidebar | MainChat | RightSidebar`), set via `VITE_UI_MODE` env var
 
 ### Agent Lifecycle
 ```rust
-// Spawn: create PTY, start output reader task, emit event
+// Spawn: start claude process, begin JSON/PTY output reader, emit agent:spawned
 manager.spawn_agent(name, config) -> Uuid
 
-// Input: write to PTY master
+// Input: write to stdin (JSON mode) or PTY master (terminal mode)
 manager.send_input(agent_id, input)
 
-// Stop: SIGTERM to process, update status
+// Stop: SIGTERM to process, update status, emit agent:stopped
 manager.stop_agent(agent_id)
 ```
 
+### Keyboard Shortcuts
+- `Cmd+1-9` — Switch to agent 1-9
+- `Cmd+J` — Focus next agent needing input
+- `Cmd+Shift+N` — Spawn new agent
+
 ## UI Reference Files
 
-- `agentforge-mockup-v2.html` - Primary UI design
-- `agentforge-states.html` - Component state variations
-- `agentforge-git-components.html` - Git panel design
+- `agentforge-mockup-v3-chat.html` — V3 chat layout design (primary)
+- `agentforge-mockup-v3-input-state.html` — Permission cards, input states
+- `agentforge-mockup-v2.html` — Legacy terminal grid design
+- `agentforge-states.html` — Component state variations
+- `agentforge-git-components.html` — Git panel design
 
 ## Technology Stack
 
@@ -140,7 +228,8 @@ manager.stop_agent(agent_id)
 |-------|------------|
 | Desktop Framework | Tauri 2.0 |
 | Frontend | React 19, TypeScript, Vite 6 |
-| Terminal | xterm.js with WebGL addon |
+| Terminal (fallback) | xterm.js with WebGL addon |
+| Chat Rendering | react-markdown, remark-gfm, prismjs |
 | State (Frontend) | Zustand |
 | Backend Runtime | Tokio |
 | PTY Management | portable-pty |
@@ -150,8 +239,9 @@ manager.stop_agent(agent_id)
 ## Project Management
 
 - Project tracked in vibe-kanban MCP (project: `agentic-ide`, id: `e8f629c4-c1bb-46ba-a60c-864690320d99`)
-- Implementation plan: `AGENT_ORCHESTRATOR_PHASE1_PLAN.md`
-- Use `mcp__vibe_kanban__list_tasks` to see current tickets
+- Migration plan: `MIGRATION_PLAN.md` (Phases 0-3 complete, Phase 4: Git UI next)
+- Original plan: `AGENT_ORCHESTRATOR_PHASE1_PLAN.md`
+- JSON format docs: `docs/claude-json-format.md`
 
 ## !IMPORTANT!
 - When you are not sure about something, ask me!
