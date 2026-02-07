@@ -69,7 +69,8 @@ export const useGitStore = create<GitStore>((set, get) => ({
     set({ loading: true, lastError: null });
     try {
       const status = await invoke<GitStatus>("git_status", { path: repoPath });
-      set({ status, loading: false });
+      // Clear cached diffs on status refresh to prevent unbounded growth
+      set({ status, loading: false, diffs: new Map() });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       set({ lastError: msg, loading: false });
@@ -122,9 +123,9 @@ export const useGitStore = create<GitStore>((set, get) => ({
     if (!repoPath || !status) return;
     try {
       const files = [...status.unstaged, ...status.untracked];
-      for (const file of files) {
-        await invoke("git_stage", { path: repoPath, filePath: file });
-      }
+      await Promise.allSettled(
+        files.map((file) => invoke("git_stage", { path: repoPath, filePath: file }))
+      );
       await get().refreshStatus();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -136,9 +137,9 @@ export const useGitStore = create<GitStore>((set, get) => ({
     const { repoPath, status } = get();
     if (!repoPath || !status) return;
     try {
-      for (const file of status.staged) {
-        await invoke("git_unstage", { path: repoPath, filePath: file });
-      }
+      await Promise.allSettled(
+        status.staged.map((file) => invoke("git_unstage", { path: repoPath, filePath: file }))
+      );
       await get().refreshStatus();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
