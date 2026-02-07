@@ -2,100 +2,23 @@
  * OrchestratorPanel - Left sidebar for agent management.
  *
  * Features:
- * - Header with "Agents" title, running count badge, and "New Agent" button
+ * - Header with "Agents" title, running count badge, "Stop All", and "New Agent" button
  * - Collapsible agent creation form with name, model, and working directory inputs
- * - Rich agent list items with status dot, name, status label, and stop button
+ * - Grouped agent sections: "Needs Input", "Working", and "Other"
+ * - Rich agent cards with status badge, name, status label, time, and stop button
  * - Empty state message when no agents exist
  *
  * Uses v3 warm muted palette.
  */
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useAgentStore } from "../stores/agentStore";
-import { getStatusProps, getStatusText, getStatusLabel } from "../utils/agentStatus";
+import { getStatusCategory } from "../utils/agentStatus";
 import type { AgentInfo } from "../types/agent";
+import { AgentCard } from "./orchestrator/AgentCard";
 
 export interface OrchestratorPanelProps {
-  /** Optional CSS class for container */
   className?: string;
-}
-
-/** Agent list item component */
-function AgentListItem({
-  agent,
-  isVisible,
-}: {
-  agent: AgentInfo;
-  isVisible: boolean;
-}) {
-  const stopAgent = useAgentStore((state) => state.stopAgent);
-  const toggleAgentVisibility = useAgentStore((state) => state.toggleAgentVisibility);
-
-  const statusProps = getStatusProps(agent.status);
-  const statusText = getStatusText(agent.status);
-  const statusLabel = getStatusLabel(agent.status);
-  const isStoppable = statusText === "running" || statusText === "busy" || statusText === "starting" || statusText === "working";
-  const isActive = isStoppable || statusText === "waiting_for_permission";
-
-  const handleStop = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    try {
-      await stopAgent(agent.id);
-    } catch {
-      // Error is already set in agentStore.lastError
-    }
-  };
-
-  const handleToggleVisibility = () => {
-    toggleAgentVisibility(agent.id);
-  };
-
-  return (
-    <div
-      onClick={handleToggleVisibility}
-      className={`
-        flex items-center gap-2.5 px-3 py-2.5 cursor-pointer transition-colors border-l-2
-        ${isVisible
-          ? "bg-[#1c1c1c] border-l-[#c9775a]"
-          : "border-l-transparent hover:bg-[#1c1c1c]/50"
-        }
-      `}
-    >
-      {/* Status indicator */}
-      <div
-        className="w-2 h-2 rounded-full shrink-0"
-        style={{
-          backgroundColor: statusProps.color,
-          boxShadow: statusProps.glow ? `0 0 6px ${statusProps.color}` : undefined,
-          animation: statusProps.pulse ? "pulse 2s ease-in-out infinite" : undefined,
-        }}
-      />
-
-      {/* Name + status */}
-      <div className="flex-1 min-w-0">
-        <div className={`text-sm truncate ${isVisible ? "text-[#e0e0e0]" : "text-[#a0a0a0]"}`}>
-          {agent.name}
-        </div>
-        <div
-          className="text-[10px] mt-0.5"
-          style={{ color: isActive ? statusProps.color : "#606060" }}
-        >
-          {statusLabel}
-        </div>
-      </div>
-
-      {/* Stop button */}
-      {isStoppable && (
-        <button
-          onClick={handleStop}
-          className="px-2 py-0.5 rounded text-[10px] font-medium text-[#c06060] bg-[#c06060]/10 hover:bg-[#c06060]/20 transition-colors shrink-0"
-          title="Stop agent"
-        >
-          Stop
-        </button>
-      )}
-    </div>
-  );
 }
 
 /** Form data for agent creation */
@@ -128,7 +51,6 @@ function AgentCreationForm({
 
   return (
     <form onSubmit={handleSubmit} className="bg-[#1c1c1c] border-b border-[#303030] p-3">
-      {/* Name input */}
       <div className="mb-3">
         <label htmlFor="agent-name" className={labelClass}>Name</label>
         <input
@@ -141,8 +63,6 @@ function AgentCreationForm({
           autoFocus
         />
       </div>
-
-      {/* Model selector */}
       <div className="mb-3">
         <label htmlFor="agent-model" className={labelClass}>Model</label>
         <select
@@ -156,8 +76,6 @@ function AgentCreationForm({
           <option value="haiku">Haiku</option>
         </select>
       </div>
-
-      {/* Working directory input */}
       <div className="mb-3">
         <label htmlFor="agent-workdir" className={labelClass}>Working Directory</label>
         <input
@@ -169,8 +87,6 @@ function AgentCreationForm({
           className={inputClass}
         />
       </div>
-
-      {/* Action buttons */}
       <div className="flex gap-2">
         <button
           type="button"
@@ -190,15 +106,35 @@ function AgentCreationForm({
   );
 }
 
-/**
- * Left sidebar for agent orchestration.
- */
+/** Section header for grouped agent lists */
+function SectionHeader({
+  label,
+  count,
+  color,
+}: {
+  label: string;
+  count: number;
+  color: string;
+}) {
+  return (
+    <div className="flex items-center gap-2 px-3 py-1.5">
+      <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
+      <span className="text-[10px] uppercase tracking-wide font-medium" style={{ color }}>
+        {label}
+      </span>
+      <span className="text-[10px] text-[#606060]">({count})</span>
+    </div>
+  );
+}
+
 export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
   const agents = useAgentStore((state) => state.agents);
   const visibleAgentIds = useAgentStore((state) => state.visibleAgentIds);
   const spawnAgent = useAgentStore((state) => state.spawnAgent);
+  const stopAgent = useAgentStore((state) => state.stopAgent);
+  const stopAllAgents = useAgentStore((state) => state.stopAllAgents);
+  const toggleAgentVisibility = useAgentStore((state) => state.toggleAgentVisibility);
 
-  // Form state
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState<AgentFormData>({
     name: "",
@@ -209,11 +145,23 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
   const agentList = Array.from(agents.values());
   const hasAgents = agentList.length > 0;
 
-  // Count running agents for badge
-  const runningCount = agentList.filter((a) => {
-    const status = getStatusText(a.status);
-    return status === "running" || status === "busy" || status === "starting" || status === "working";
-  }).length;
+  // Group agents by status category
+  const grouped = useMemo(() => {
+    const needsInput: AgentInfo[] = [];
+    const working: AgentInfo[] = [];
+    const other: AgentInfo[] = [];
+
+    for (const agent of agentList) {
+      const category = getStatusCategory(agent.status);
+      if (category === "needs_input") needsInput.push(agent);
+      else if (category === "working") working.push(agent);
+      else other.push(agent);
+    }
+
+    return { needsInput, working, other };
+  }, [agentList]);
+
+  const runningCount = grouped.working.length + grouped.needsInput.length;
 
   const handleSpawn = () => {
     const timestamp = new Date().toISOString().slice(11, 19).replace(/:/g, "");
@@ -231,6 +179,33 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
     setFormData({ name: "", model: "sonnet", workingDir: "." });
   };
 
+  const handleStopAll = async () => {
+    try {
+      await stopAllAgents();
+    } catch {
+      // Error handled in store
+    }
+  };
+
+  const handleStopAgent = async (agentId: string) => {
+    try {
+      await stopAgent(agentId);
+    } catch {
+      // Error handled in store
+    }
+  };
+
+  const renderAgentCard = (agent: AgentInfo, highlight = false) => (
+    <AgentCard
+      key={agent.id}
+      agent={agent}
+      isActive={visibleAgentIds.includes(agent.id)}
+      highlight={highlight}
+      onClick={() => toggleAgentVisibility(agent.id)}
+      onStop={() => handleStopAgent(agent.id)}
+    />
+  );
+
   return (
     <div className={`flex flex-col h-full bg-[#161616] border-r border-[#303030] ${className}`}>
       {/* Header */}
@@ -243,12 +218,23 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
             </span>
           )}
         </div>
-        <button
-          onClick={() => setShowForm(!showForm)}
-          className="px-2.5 py-1 text-xs font-medium bg-[#c9775a] text-white rounded hover:bg-[#d8907a] transition-colors"
-        >
-          + New
-        </button>
+        <div className="flex items-center gap-1.5">
+          {runningCount > 0 && (
+            <button
+              onClick={handleStopAll}
+              className="px-2 py-1 text-xs font-medium text-[#c06060] bg-[#c06060]/10 rounded hover:bg-[#c06060]/20 transition-colors"
+              title="Stop all running agents"
+            >
+              Stop All
+            </button>
+          )}
+          <button
+            onClick={() => setShowForm(!showForm)}
+            className="px-2.5 py-1 text-xs font-medium bg-[#c9775a] text-white rounded hover:bg-[#d8907a] transition-colors"
+          >
+            + New
+          </button>
+        </div>
       </div>
 
       {/* Agent creation form */}
@@ -261,17 +247,35 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
         />
       )}
 
-      {/* Agent list */}
+      {/* Grouped agent list */}
       <div className="flex-1 overflow-y-auto">
         {hasAgents ? (
           <div className="py-1">
-            {agentList.map((agent) => (
-              <AgentListItem
-                key={agent.id}
-                agent={agent}
-                isVisible={visibleAgentIds.includes(agent.id)}
-              />
-            ))}
+            {/* Needs Input section */}
+            {grouped.needsInput.length > 0 && (
+              <div className="mb-1">
+                <SectionHeader label="Needs Input" count={grouped.needsInput.length} color="#c9775a" />
+                {grouped.needsInput.map((a) => renderAgentCard(a, true))}
+              </div>
+            )}
+
+            {/* Working section */}
+            {grouped.working.length > 0 && (
+              <div className="mb-1">
+                <SectionHeader label="Working" count={grouped.working.length} color="#5a9a50" />
+                {grouped.working.map((a) => renderAgentCard(a))}
+              </div>
+            )}
+
+            {/* Other section (completed, stopped, idle, error) */}
+            {grouped.other.length > 0 && (
+              <div className="mb-1">
+                <SectionHeader label="Other" count={grouped.other.length} color="#606060" />
+                <div className="opacity-70">
+                  {grouped.other.map((a) => renderAgentCard(a))}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center h-full px-4 text-center">

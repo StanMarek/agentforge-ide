@@ -83,3 +83,14 @@ export function isActiveStatus(statusText: string): boolean {
     statusText === "working"
   );
 }
+
+/** Status grouping categories for orchestrator sections */
+export type StatusCategory = "needs_input" | "working" | "other";
+
+/** Categorize an agent status for grouped display */
+export function getStatusCategory(status: AgentStatus): StatusCategory {
+  const text = getStatusText(status);
+  if (text === "waiting_for_permission") return "needs_input";
+  if (isActiveStatus(text) || text === "stopping") return "working";
+  return "other";
+}

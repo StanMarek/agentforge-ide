@@ -507,6 +507,7 @@ impl AgentManager {
         cmd.arg("--output-format").arg("stream-json");
         cmd.arg("--input-format").arg("stream-json");
         cmd.arg("--verbose");
+        cmd.arg("--dangerously-skip-permissions");
 
         // Optional configuration
         if let Some(ref model) = config.model {
@@ -592,6 +593,7 @@ impl AgentManager {
     /// Build the Claude Code command for Terminal mode (no JSON flags).
     fn build_terminal_command(config: &AgentConfig) -> CommandBuilder {
         let mut cmd = CommandBuilder::new("claude");
+        cmd.arg("--dangerously-skip-permissions");
 
         // Terminal mode - just basic configuration, no streaming JSON flags
         if let Some(ref model) = config.model {

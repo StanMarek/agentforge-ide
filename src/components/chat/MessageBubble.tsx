@@ -7,13 +7,18 @@
 
 import type { ChatMessage, MessageContent } from "../../types/messages";
 import { ToolUseCard } from "./ToolUseCard";
+import { MarkdownRenderer } from "./MarkdownRenderer";
 
 interface MessageBubbleProps {
   message: ChatMessage;
 }
 
-function renderContent(content: MessageContent, key: string) {
+function renderContent(content: MessageContent, key: string, isAssistant: boolean) {
   if (content.type === "text") {
+    // Render assistant messages as markdown, user messages as plain text
+    if (isAssistant) {
+      return <MarkdownRenderer key={key} content={content.text} />;
+    }
     return (
       <div
         key={key}
@@ -59,13 +64,13 @@ export function MessageBubble({ message }: MessageBubbleProps) {
         {isAssistant ? (
           <div className="bg-[var(--assistant-bubble)] border border-[var(--border-color)] rounded-[6px] rounded-bl-[2px] px-3 py-2.5">
             {message.content.map((block, idx) =>
-              renderContent(block, `${message.id}-${idx}`)
+              renderContent(block, `${message.id}-${idx}`, true)
             )}
           </div>
         ) : (
           <div className="inline-block bg-[var(--user-bubble)] rounded-[6px] rounded-br-[2px] px-3 py-2.5">
             {message.content.map((block, idx) =>
-              renderContent(block, `${message.id}-${idx}`)
+              renderContent(block, `${message.id}-${idx}`, false)
             )}
           </div>
         )}

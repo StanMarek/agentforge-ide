@@ -21,6 +21,13 @@ export function LeftSidebar() {
     [agents, activeAgentId, sentMessages, agentEvents]
   );
 
+  // Split threads into waiting and other
+  const { waitingThreads, otherThreads } = useMemo(() => {
+    const waiting = threads.filter((t) => t.isWaitingForInput);
+    const other = threads.filter((t) => !t.isWaitingForInput);
+    return { waitingThreads: waiting, otherThreads: other };
+  }, [threads]);
+
   const handleSpawn = () => {
     const timestamp = new Date().toISOString().slice(11, 19).replace(/:/g, "");
     const name = `Agent-${timestamp}`;
@@ -31,6 +38,51 @@ export function LeftSidebar() {
       console.error("[LeftSidebar] Failed to spawn agent:", err);
     });
   };
+
+  const renderThreadButton = (thread: (typeof threads)[number]) => (
+    <button
+      key={thread.id}
+      onClick={() => setActiveAgentId(thread.id)}
+      className={`w-full text-left px-3 py-2 rounded border-l-2 transition-colors no-drag ${
+        thread.isActive
+          ? "bg-[var(--bg-secondary)] border-l-[var(--accent-primary)]"
+          : thread.isWaitingForInput
+            ? "bg-[var(--accent-primary-muted)] border-l-[var(--accent-primary)]"
+            : "border-l-transparent hover:bg-[var(--bg-secondary)]"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{
+              backgroundColor: thread.statusColor,
+              animation: thread.statusPulse
+                ? "pulse 2s ease-in-out infinite"
+                : undefined,
+            }}
+          />
+          <div className="min-w-0">
+            <div
+              className={`text-[13px] truncate ${
+                thread.isActive
+                  ? "text-[var(--text-primary)]"
+                  : "text-[var(--text-secondary)]"
+              }`}
+            >
+              {thread.name}
+            </div>
+            <div className="text-[10px] text-[var(--text-muted)]">
+              {thread.statusLabel}
+            </div>
+          </div>
+        </div>
+        <div className="text-[10px] text-[var(--text-muted)] shrink-0">
+          {thread.lastActivityLabel}
+        </div>
+      </div>
+    </button>
+  );
 
   return (
     <aside className="w-[260px] flex flex-col bg-[var(--bg-primary)] border-r border-[var(--border-color)]">
@@ -59,9 +111,26 @@ export function LeftSidebar() {
       </div>
 
       <div className="flex-1 overflow-y-auto">
+        {/* Needs Input pinned section */}
+        {waitingThreads.length > 0 && (
+          <>
+            <div className="flex items-center gap-2 px-3 py-2 text-[10px] uppercase tracking-wide bg-[var(--accent-primary-muted)]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)]" />
+              <span className="font-medium text-[var(--accent-primary)]">
+                Needs Input
+              </span>
+              <span className="text-[var(--text-muted)]">({waitingThreads.length})</span>
+            </div>
+            <div className="space-y-1 px-1">
+              {waitingThreads.map(renderThreadButton)}
+            </div>
+          </>
+        )}
+
+        {/* All other threads */}
         <div className="flex items-center justify-between px-3 py-2 text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
           <span>Threads</span>
-          <span>{threads.length}</span>
+          <span>{otherThreads.length}</span>
         </div>
 
         <div className="space-y-1 px-1">
@@ -70,50 +139,7 @@ export function LeftSidebar() {
               No threads yet
             </div>
           )}
-          {threads.map((thread) => (
-            <button
-              key={thread.id}
-              onClick={() => setActiveAgentId(thread.id)}
-              className={`w-full text-left px-3 py-2 rounded border-l-2 transition-colors no-drag ${
-                thread.isActive
-                  ? "bg-[var(--bg-secondary)] border-l-[var(--accent-primary)]"
-                  : thread.isWaitingForInput
-                    ? "bg-[var(--accent-primary-muted)] border-l-[var(--accent-primary)]"
-                    : "border-l-transparent hover:bg-[var(--bg-secondary)]"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{
-                      backgroundColor: thread.statusColor,
-                      animation: thread.statusPulse
-                        ? "pulse 2s ease-in-out infinite"
-                        : undefined,
-                    }}
-                  />
-                  <div className="min-w-0">
-                    <div
-                      className={`text-[13px] truncate ${
-                        thread.isActive
-                          ? "text-[var(--text-primary)]"
-                          : "text-[var(--text-secondary)]"
-                      }`}
-                    >
-                      {thread.name}
-                    </div>
-                    <div className="text-[10px] text-[var(--text-muted)]">
-                      {thread.statusLabel}
-                    </div>
-                  </div>
-                </div>
-                <div className="text-[10px] text-[var(--text-muted)] shrink-0">
-                  {thread.lastActivityLabel}
-                </div>
-              </div>
-            </button>
-          ))}
+          {otherThreads.map(renderThreadButton)}
         </div>
       </div>
     </aside>

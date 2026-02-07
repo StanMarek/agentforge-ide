@@ -7,6 +7,9 @@ export { AgentPanel } from "./AgentPanel";
 export { AgentTerminalGrid } from "./AgentTerminalGrid";
 export { OrchestratorPanel } from "./OrchestratorPanel";
 
+// Orchestrator components
+export { StatusBadge, AgentCard } from "./orchestrator";
+
 // Chat components
 export {
   ChatPanel,
