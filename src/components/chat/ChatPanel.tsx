@@ -74,31 +74,43 @@ function ChatPanelContent({ agentId }: ChatPanelProps) {
   const statusText = agent ? getStatusText(agent.status) : "stopped";
   const isWorking = statusText === "running" || statusText === "busy" || statusText === "working" || statusText === "starting";
 
-  const handleSend = (message: string) => {
-    sendInput(agentId, message);
-  };
-
-  const handleApprove = () => {
-    // In JSON stream mode, the `result` event with permission_denials ends Claude's turn.
-    // Sending just "yes" starts a new turn where Claude doesn't know what to retry.
-    // Instead, send an explicit message with the denied tool details so Claude retries it.
-    if (firstDenial) {
-      const toolName = firstDenial.tool_name;
-      const input = firstDenial.tool_input;
-      const filePath = input.file_path as string | undefined;
-      const command = input.command as string | undefined;
-      const detail = filePath ? ` on "${filePath}"` : command ? ` with command "${command}"` : "";
-      sendInput(agentId, `I approve. Please proceed with the ${toolName} tool call${detail}. You have permission.`);
-    } else {
-      sendInput(agentId, "I approve. Please proceed with the tool call. You have permission.");
+  const handleSend = async (message: string) => {
+    try {
+      await sendInput(agentId, message);
+    } catch {
+      // Error is already set in agentStore.lastError
     }
   };
 
-  const handleDeny = () => {
-    if (firstDenial) {
-      sendInput(agentId, `I do not approve the ${firstDenial.tool_name} tool call. Please find an alternative approach.`);
-    } else {
-      sendInput(agentId, "I do not approve. Please find an alternative approach.");
+  const handleApprove = async () => {
+    // In JSON stream mode, the `result` event with permission_denials ends Claude's turn.
+    // Sending just "yes" starts a new turn where Claude doesn't know what to retry.
+    // Instead, send an explicit message with the denied tool details so Claude retries it.
+    try {
+      if (firstDenial) {
+        const toolName = firstDenial.tool_name;
+        const input = firstDenial.tool_input;
+        const filePath = input.file_path as string | undefined;
+        const command = input.command as string | undefined;
+        const detail = filePath ? ` on "${filePath}"` : command ? ` with command "${command}"` : "";
+        await sendInput(agentId, `I approve. Please proceed with the ${toolName} tool call${detail}. You have permission.`, true);
+      } else {
+        await sendInput(agentId, "I approve. Please proceed with the tool call. You have permission.", true);
+      }
+    } catch {
+      // Error is already set in agentStore.lastError
+    }
+  };
+
+  const handleDeny = async () => {
+    try {
+      if (firstDenial) {
+        await sendInput(agentId, `I do not approve the ${firstDenial.tool_name} tool call. Please find an alternative approach.`, true);
+      } else {
+        await sendInput(agentId, "I do not approve. Please find an alternative approach.", true);
+      }
+    } catch {
+      // Error is already set in agentStore.lastError
     }
   };
 

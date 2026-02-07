@@ -50,8 +50,12 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
   const statusLabel = getStatusLabel(agent.status);
   const isStoppable = statusText === "running" || statusText === "busy" || statusText === "starting" || statusText === "working";
 
-  const handleStop = () => {
-    stopAgent(agentId);
+  const handleStop = async () => {
+    try {
+      await stopAgent(agentId);
+    } catch {
+      // Error is already set in agentStore.lastError
+    }
   };
 
   const handleClose = () => {

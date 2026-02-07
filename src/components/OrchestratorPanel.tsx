@@ -37,9 +37,13 @@ function AgentListItem({
   const isStoppable = statusText === "running" || statusText === "busy" || statusText === "starting" || statusText === "working";
   const isActive = isStoppable || statusText === "waiting_for_permission";
 
-  const handleStop = (e: React.MouseEvent) => {
+  const handleStop = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    stopAgent(agent.id);
+    try {
+      await stopAgent(agent.id);
+    } catch {
+      // Error is already set in agentStore.lastError
+    }
   };
 
   const handleToggleVisibility = () => {

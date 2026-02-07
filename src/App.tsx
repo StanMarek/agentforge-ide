@@ -3,7 +3,7 @@
  *
  * Layout structure:
  * - Left sidebar: OrchestratorPanel (agent list & controls)
- * - Main area: AgentTerminalGrid (dynamic terminal grid)
+ * - Main area: AgentTerminalGrid (dynamic agent panel grid)
  *
  * Uses react-resizable-panels for smooth resizing with localStorage persistence.
  * Uses v3 warm muted palette.

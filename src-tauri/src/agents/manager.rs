@@ -94,8 +94,8 @@ pub enum AgentStatus {
 
 /// Thread-safe wrapper for PTY master handle.
 ///
-/// Stores the PTY master, reader, and writer separately for independent access.
-/// The reader is cloneable, but the writer can only be taken once from `MasterPty`.
+/// Stores the PTY master and writer separately for independent access.
+/// The reader is obtained via `clone_reader()` on the master.
 pub struct PtyHandle {
     master: Mutex<Box<dyn MasterPty + Send>>,
     writer: Mutex<Option<Box<dyn Write + Send>>>,
@@ -152,18 +152,22 @@ impl std::fmt::Debug for PtyHandle {
 ///
 /// Uses tokio async I/O instead of PTY for non-terminal interaction.
 /// This prevents Claude Code from detecting a TTY and launching its TUI.
+/// Owns the tokio `Child` to prevent zombie processes and allow proper cleanup.
 pub struct PipedHandle {
     stdin: Mutex<Option<tokio::process::ChildStdin>>,
+    child: Mutex<tokio::process::Child>,
     process_id: Option<u32>,
 }
 
 impl PipedHandle {
     /// Create a new piped handle from a tokio child process.
+    /// Takes ownership of the child to ensure proper lifecycle management.
     pub fn new(mut child: tokio::process::Child) -> Self {
         let stdin = child.stdin.take();
         let process_id = child.id();
         Self {
             stdin: Mutex::new(stdin),
+            child: Mutex::new(child),
             process_id,
         }
     }
@@ -183,6 +187,30 @@ impl PipedHandle {
     /// Get the process ID.
     pub fn process_id(&self) -> Option<u32> {
         self.process_id
+    }
+
+    /// Close stdin to signal EOF to the child process.
+    pub async fn close_stdin(&self) {
+        let mut stdin_guard = self.stdin.lock().await;
+        *stdin_guard = None;
+    }
+
+    /// Kill the child process.
+    pub async fn kill(&self) -> std::io::Result<()> {
+        let mut child = self.child.lock().await;
+        child.kill().await
+    }
+
+    /// Wait for the child process to exit.
+    pub async fn wait(&self) -> std::io::Result<std::process::ExitStatus> {
+        let mut child = self.child.lock().await;
+        child.wait().await
+    }
+
+    /// Try to check if the child has exited without blocking.
+    pub async fn try_wait(&self) -> std::io::Result<Option<std::process::ExitStatus>> {
+        let mut child = self.child.lock().await;
+        child.try_wait()
     }
 }
 
@@ -268,7 +296,7 @@ pub struct AgentHandle {
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OutputMode {
-    /// Terminal mode - raw PTY output (fallback).
+    /// Terminal mode - raw PTY output with full terminal emulation.
     Terminal,
     /// JSON mode - structured stream-json output (default).
     #[default]
@@ -504,9 +532,10 @@ impl AgentManager {
         }
 
         // Configure piped I/O (no TTY = no TUI)
+        // stderr uses null to avoid pipe buffer deadlock if Claude writes >64KB
         cmd.stdin(Stdio::piped());
         cmd.stdout(Stdio::piped());
-        cmd.stderr(Stdio::piped());
+        cmd.stderr(Stdio::null());
 
         // Spawn the process
         let mut child = cmd
@@ -538,9 +567,10 @@ impl AgentManager {
         });
         let init_line = format!("{}\n", init_message);
         tracing::debug!(agent_id = %id, message = %init_line.trim(), "Sending initial JSON message");
-        if let Err(e) = piped_handle.write(init_line.as_bytes()).await {
-            tracing::warn!(agent_id = %id, error = %e, "Failed to send initial message");
-        }
+        piped_handle
+            .write(init_line.as_bytes())
+            .await
+            .map_err(|e| AgentError::SpawnFailed(format!("Failed to send initial message: {e}")))?;
 
         Ok(AgentHandle {
             id,
@@ -672,91 +702,6 @@ impl AgentManager {
         });
     }
 
-    /// Start JSON output reader with dual emission (raw bytes + parsed events).
-    fn start_json_output_reader(&self, agent_id: Uuid, pty_handle: Arc<PtyHandle>) {
-        let agents = Arc::clone(&self.agents);
-        let app_handle = Arc::clone(&self.app_handle);
-
-        tokio::spawn(async move {
-            let reader = match pty_handle.clone_reader().await {
-                Ok(reader) => reader,
-                Err(e) => {
-                    tracing::error!(agent_id = %agent_id, error = %e, "Failed to get PTY reader");
-                    return;
-                }
-            };
-
-            let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
-
-            // Blocking read thread (same pattern as terminal mode)
-            std::thread::spawn(move || {
-                let mut reader = reader;
-                let mut buf = [0u8; 4096];
-
-                loop {
-                    match reader.read(&mut buf) {
-                        Ok(0) => {
-                            tracing::debug!(agent_id = %agent_id, "PTY reader reached EOF");
-                            break;
-                        }
-                        Ok(n) => {
-                            if tx.blocking_send(buf[..n].to_vec()).is_err() {
-                                tracing::debug!(agent_id = %agent_id, "PTY reader channel closed");
-                                break;
-                            }
-                        }
-                        Err(e) => {
-                            tracing::warn!(agent_id = %agent_id, error = %e, "PTY read error");
-                            break;
-                        }
-                    }
-                }
-            });
-
-            let mut line_buffer = String::new();
-
-            while let Some(data) = rx.recv().await {
-                // 1. Always emit raw bytes for terminal fallback
-                Self::emit_raw_output(&app_handle, agent_id, &data).await;
-
-                // 2. Parse JSON lines (use lossy conversion for robustness)
-                let text = match std::str::from_utf8(&data) {
-                    Ok(s) => std::borrow::Cow::Borrowed(s),
-                    Err(e) => {
-                        tracing::debug!(agent_id = %agent_id, error = %e, "Invalid UTF-8 in output, using lossy conversion");
-                        String::from_utf8_lossy(&data)
-                    }
-                };
-
-                // Log raw output for debugging
-                if !text.is_empty() {
-                    tracing::debug!(agent_id = %agent_id, raw_output = %text.chars().take(200).collect::<String>(), "Raw PTY output");
-                }
-
-                line_buffer.push_str(&text);
-
-                // Process complete lines
-                while let Some(newline_pos) = line_buffer.find('\n') {
-                    let line = line_buffer[..newline_pos].trim();
-
-                    if !line.is_empty() {
-                        Self::process_json_line(&agents, &app_handle, agent_id, line).await;
-                    }
-
-                    line_buffer = line_buffer[newline_pos + 1..].to_string();
-                }
-            }
-
-            // Process any remaining partial line
-            if !line_buffer.trim().is_empty() {
-                Self::process_json_line(&agents, &app_handle, agent_id, line_buffer.trim()).await;
-            }
-
-            // Mark agent as stopped
-            Self::mark_agent_stopped(&agents, &app_handle, agent_id).await;
-        });
-    }
-
     /// Start JSON output reader for piped stdout (JSON mode).
     ///
     /// Uses async tokio I/O instead of blocking PTY reads.
@@ -768,23 +713,30 @@ impl AgentManager {
             let reader = BufReader::new(stdout);
             let mut lines = reader.lines();
 
-            while let Ok(Some(line)) = lines.next_line().await {
-                // Log raw output for debugging
-                if !line.is_empty() {
-                    tracing::debug!(agent_id = %agent_id, raw_output = %line.chars().take(200).collect::<String>(), "Raw piped output");
-                }
+            loop {
+                match lines.next_line().await {
+                    Ok(Some(line)) => {
+                        if !line.is_empty() {
+                            tracing::debug!(agent_id = %agent_id, raw_output = %line.chars().take(200).collect::<String>(), "Raw piped output");
+                        }
 
-                // Emit raw bytes for terminal fallback (if ever needed)
-                let data = line.as_bytes().to_vec();
-                Self::emit_raw_output(&app_handle, agent_id, &data).await;
+                        let data = line.as_bytes().to_vec();
+                        Self::emit_raw_output(&app_handle, agent_id, &data).await;
 
-                // Process JSON line
-                if !line.trim().is_empty() {
-                    Self::process_json_line(&agents, &app_handle, agent_id, line.trim()).await;
+                        if !line.trim().is_empty() {
+                            Self::process_json_line(&agents, &app_handle, agent_id, line.trim()).await;
+                        }
+                    }
+                    Ok(None) => {
+                        tracing::debug!(agent_id = %agent_id, "Piped stdout reader reached EOF");
+                        break;
+                    }
+                    Err(e) => {
+                        tracing::error!(agent_id = %agent_id, error = %e, "Piped stdout read error");
+                        break;
+                    }
                 }
             }
-
-            tracing::debug!(agent_id = %agent_id, "Piped stdout reader reached EOF");
 
             // Mark agent as stopped
             Self::mark_agent_stopped(&agents, &app_handle, agent_id).await;
@@ -1003,40 +955,67 @@ impl AgentManager {
     }
 
     /// Stop an agent by ID.
+    ///
+    /// Handles both Terminal mode (PTY) and JSON mode (piped) agents.
     pub async fn stop_agent(&self, id: Uuid) -> Result<(), AgentError> {
         let mut agents = self.agents.write().await;
         let agent = agents.get_mut(&id).ok_or(AgentError::NotFound(id))?;
 
         agent.status = AgentStatus::Stopping;
 
-        // Send termination signal to process
+        // Terminal mode: Send termination signal via PTY child handle
         if let Some(ref child_handle) = agent.process {
             #[cfg(unix)]
             {
-                // Send SIGTERM for graceful shutdown using cached PID
                 if let Some(pid) = child_handle.process_id() {
                     if let Ok(pid_t) = libc::pid_t::try_from(pid) {
-                        // SAFETY: We're sending a standard signal to a process we own
                         #[allow(unsafe_code)]
                         let result = unsafe { libc::kill(pid_t, libc::SIGTERM) };
                         if result == 0 {
-                            tracing::debug!(agent_id = %id, pid = pid, "Sent SIGTERM to agent process");
+                            tracing::debug!(agent_id = %id, pid = pid, "Sent SIGTERM to agent process (PTY)");
                         } else {
                             let err = std::io::Error::last_os_error();
-                            tracing::warn!(agent_id = %id, pid = pid, error = %err, "SIGTERM failed");
+                            tracing::warn!(agent_id = %id, pid = pid, error = %err, "SIGTERM failed (PTY)");
                         }
-                    } else {
-                        tracing::warn!(agent_id = %id, pid = pid, "Failed to convert pid for SIGTERM");
                     }
                 }
             }
 
             #[cfg(windows)]
             {
-                // Windows doesn't have SIGTERM, use kill() directly
                 let mut child = child_handle.lock().await;
                 if let Err(e) = child.kill() {
-                    tracing::warn!(agent_id = %id, error = %e, "Failed to kill agent process");
+                    tracing::warn!(agent_id = %id, error = %e, "Failed to kill agent process (PTY)");
+                }
+            }
+        }
+
+        // JSON mode: Stop via piped handle
+        if let Some(ref piped_handle) = agent.piped_handle {
+            // Close stdin to signal EOF
+            piped_handle.close_stdin().await;
+
+            // Send SIGTERM via process ID
+            #[cfg(unix)]
+            {
+                if let Some(pid) = piped_handle.process_id() {
+                    if let Ok(pid_t) = libc::pid_t::try_from(pid) {
+                        #[allow(unsafe_code)]
+                        let result = unsafe { libc::kill(pid_t, libc::SIGTERM) };
+                        if result == 0 {
+                            tracing::debug!(agent_id = %id, pid = pid, "Sent SIGTERM to agent process (piped)");
+                        } else {
+                            let err = std::io::Error::last_os_error();
+                            tracing::warn!(agent_id = %id, pid = pid, error = %err, "SIGTERM failed (piped)");
+                        }
+                    }
+                }
+            }
+
+            #[cfg(windows)]
+            {
+                if let Err(e) = piped_handle.kill().await {
+                    tracing::warn!(agent_id = %id, error = %e, "Failed to kill agent process (piped)");
                 }
             }
         }
@@ -1103,42 +1082,61 @@ impl AgentManager {
     pub async fn graceful_shutdown(&self, timeout: Duration) -> usize {
         tracing::info!("Starting graceful shutdown of all agents");
 
-        // Phase 1: Send SIGTERM to all running agents
-        let agent_pids: Vec<(Uuid, Option<u32>)> = {
+        // Phase 1: Send SIGTERM to all running agents (both PTY and piped modes)
+        let agent_pids: Vec<(Uuid, Option<u32>, bool)> = {
             let mut agents = self.agents.write().await;
-            agents
-                .values_mut()
-                .filter(|a| !matches!(a.status, AgentStatus::Stopped))
-                .map(|agent| {
-                    agent.status = AgentStatus::Stopping;
+            let mut results = Vec::new();
 
-                    // Send SIGTERM
-                    let pid = if let Some(ref child_handle) = agent.process {
-                        let pid = child_handle.process_id();
-                        #[cfg(unix)]
-                        if let Some(p) = pid
-                            && let Ok(pid_t) = libc::pid_t::try_from(p)
-                        {
-                            #[allow(unsafe_code)]
-                            let result = unsafe { libc::kill(pid_t, libc::SIGTERM) };
-                            if result == 0 {
-                                tracing::debug!(agent_id = %agent.id, pid = p, "Sent SIGTERM");
-                            } else {
-                                let err = std::io::Error::last_os_error();
-                                tracing::warn!(agent_id = %agent.id, pid = p, error = %err, "SIGTERM failed");
-                            }
+            for agent in agents.values_mut().filter(|a| !matches!(a.status, AgentStatus::Stopped)) {
+                agent.status = AgentStatus::Stopping;
+
+                let mut pid: Option<u32> = None;
+                let has_piped = agent.piped_handle.is_some();
+
+                // Terminal mode: SIGTERM via PTY child handle
+                if let Some(ref child_handle) = agent.process {
+                    pid = child_handle.process_id();
+                    #[cfg(unix)]
+                    if let Some(p) = pid
+                        && let Ok(pid_t) = libc::pid_t::try_from(p)
+                    {
+                        #[allow(unsafe_code)]
+                        let result = unsafe { libc::kill(pid_t, libc::SIGTERM) };
+                        if result == 0 {
+                            tracing::debug!(agent_id = %agent.id, pid = p, "Sent SIGTERM (PTY)");
+                        } else {
+                            let err = std::io::Error::last_os_error();
+                            tracing::warn!(agent_id = %agent.id, pid = p, error = %err, "SIGTERM failed (PTY)");
                         }
-                        pid
-                    } else {
-                        None
-                    };
+                    }
+                }
 
-                    // Drop PTY master to signal EOF
-                    agent.pty_master = None;
+                // JSON mode: close stdin + SIGTERM via piped handle
+                if let Some(ref piped_handle) = agent.piped_handle {
+                    piped_handle.close_stdin().await;
+                    pid = piped_handle.process_id();
+                    #[cfg(unix)]
+                    if let Some(p) = pid
+                        && let Ok(pid_t) = libc::pid_t::try_from(p)
+                    {
+                        #[allow(unsafe_code)]
+                        let result = unsafe { libc::kill(pid_t, libc::SIGTERM) };
+                        if result == 0 {
+                            tracing::debug!(agent_id = %agent.id, pid = p, "Sent SIGTERM (piped)");
+                        } else {
+                            let err = std::io::Error::last_os_error();
+                            tracing::warn!(agent_id = %agent.id, pid = p, error = %err, "SIGTERM failed (piped)");
+                        }
+                    }
+                }
 
-                    (agent.id, pid)
-                })
-                .collect()
+                // Drop PTY master to signal EOF
+                agent.pty_master = None;
+
+                results.push((agent.id, pid, has_piped));
+            }
+
+            results
         };
 
         if agent_pids.is_empty() {
@@ -1152,7 +1150,6 @@ impl AgentManager {
         // Phase 2: Wait for processes to exit (poll every 100ms)
         let start = Instant::now();
         let poll_interval = Duration::from_millis(100);
-        // Track which processes have already been logged as exited to avoid duplicate logs
         let mut logged_exited: std::collections::HashSet<Uuid> = std::collections::HashSet::new();
 
         while start.elapsed() < timeout {
@@ -1160,24 +1157,37 @@ impl AgentManager {
 
             {
                 let agents = self.agents.read().await;
-                for (id, _pid) in &agent_pids {
-                    if let Some(agent) = agents.get(id)
-                        && let Some(ref child_handle) = agent.process
-                    {
-                        let mut child = child_handle.lock().await;
-                        match child.try_wait() {
-                            Ok(Some(_status)) => {
-                                // Process has exited - only log once
-                                if logged_exited.insert(*id) {
-                                    tracing::debug!(agent_id = %id, "Process exited gracefully");
+                for (id, _pid, has_piped) in &agent_pids {
+                    if let Some(agent) = agents.get(id) {
+                        // Check PTY mode process
+                        if let Some(ref child_handle) = agent.process {
+                            let mut child = child_handle.lock().await;
+                            match child.try_wait() {
+                                Ok(Some(_status)) => {
+                                    if logged_exited.insert(*id) {
+                                        tracing::debug!(agent_id = %id, "Process exited gracefully (PTY)");
+                                    }
+                                }
+                                Ok(None) => { all_exited = false; }
+                                Err(e) => {
+                                    tracing::warn!(agent_id = %id, error = %e, "Error checking process status (PTY)");
                                 }
                             }
-                            Ok(None) => {
-                                // Still running
-                                all_exited = false;
-                            }
-                            Err(e) => {
-                                tracing::warn!(agent_id = %id, error = %e, "Error checking process status");
+                        }
+                        // Check piped mode process
+                        else if *has_piped {
+                            if let Some(ref piped_handle) = agent.piped_handle {
+                                match piped_handle.try_wait().await {
+                                    Ok(Some(_status)) => {
+                                        if logged_exited.insert(*id) {
+                                            tracing::debug!(agent_id = %id, "Process exited gracefully (piped)");
+                                        }
+                                    }
+                                    Ok(None) => { all_exited = false; }
+                                    Err(e) => {
+                                        tracing::warn!(agent_id = %id, error = %e, "Error checking process status (piped)");
+                                    }
+                                }
                             }
                         }
                     }
@@ -1196,16 +1206,25 @@ impl AgentManager {
         #[cfg(unix)]
         {
             let agents = self.agents.read().await;
-            for (id, pid) in &agent_pids {
+            for (id, pid, _has_piped) in &agent_pids {
                 if let Some(p) = pid
-                    && let Some(agent) = agents.get(id)
-                    && let Some(ref child_handle) = agent.process
+                    && let Ok(pid_t) = libc::pid_t::try_from(*p)
                 {
-                    let mut child = child_handle.lock().await;
-                    if let Ok(None) = child.try_wait()
-                        && let Ok(pid_t) = libc::pid_t::try_from(*p)
-                    {
-                        // Still running, force kill
+                    // Check PTY mode
+                    let still_running = if let Some(agent) = agents.get(id) {
+                        if let Some(ref child_handle) = agent.process {
+                            let mut child = child_handle.lock().await;
+                            matches!(child.try_wait(), Ok(None))
+                        } else if let Some(ref piped_handle) = agent.piped_handle {
+                            matches!(piped_handle.try_wait().await, Ok(None))
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+
+                    if still_running {
                         #[allow(unsafe_code)]
                         unsafe {
                             libc::kill(pid_t, libc::SIGKILL);
@@ -1219,17 +1238,27 @@ impl AgentManager {
         #[cfg(windows)]
         {
             let agents = self.agents.read().await;
-            for (id, _pid) in &agent_pids {
-                if let Some(agent) = agents.get(id)
-                    && let Some(ref child_handle) = agent.process
-                {
-                    let mut child = child_handle.lock().await;
-                    if let Ok(None) = child.try_wait() {
-                        // Still running, force kill
-                        if let Err(e) = child.kill() {
-                            tracing::warn!(agent_id = %id, error = %e, "Failed to force kill agent");
-                        } else {
-                            tracing::warn!(agent_id = %id, "Force killed agent");
+            for (id, _pid, _has_piped) in &agent_pids {
+                if let Some(agent) = agents.get(id) {
+                    // PTY mode
+                    if let Some(ref child_handle) = agent.process {
+                        let mut child = child_handle.lock().await;
+                        if let Ok(None) = child.try_wait() {
+                            if let Err(e) = child.kill() {
+                                tracing::warn!(agent_id = %id, error = %e, "Failed to force kill agent (PTY)");
+                            } else {
+                                tracing::warn!(agent_id = %id, "Force killed agent (PTY)");
+                            }
+                        }
+                    }
+                    // Piped mode
+                    if let Some(ref piped_handle) = agent.piped_handle {
+                        if let Ok(None) = piped_handle.try_wait().await {
+                            if let Err(e) = piped_handle.kill().await {
+                                tracing::warn!(agent_id = %id, error = %e, "Failed to force kill agent (piped)");
+                            } else {
+                                tracing::warn!(agent_id = %id, "Force killed agent (piped)");
+                            }
                         }
                     }
                 }
@@ -1242,6 +1271,7 @@ impl AgentManager {
             for agent in agents.values_mut() {
                 agent.status = AgentStatus::Stopped;
                 agent.process = None;
+                agent.piped_handle = None;
             }
             agents.clear();
         }
@@ -1310,8 +1340,6 @@ impl AgentManager {
         Ok(new_id)
     }
 
-    /// Send input to an agent's PTY.
-    /// For JSON mode agents, input is wrapped in stream-json format.
     /// Send input to an agent.
     ///
     /// For JSON mode, input is formatted as stream-json.
