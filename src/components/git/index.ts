@@ -4,3 +4,4 @@ export { ChangeSection } from "./ChangeSection";
 export { CommitForm } from "./CommitForm";
 export { DiffViewer } from "./DiffViewer";
 export { ChangesTab } from "./ChangesTab";
+export { WorktreeTab } from "./WorktreeTab";
