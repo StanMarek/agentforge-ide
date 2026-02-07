@@ -49,7 +49,7 @@ export function DiffViewer({ filePath }: DiffViewerProps) {
   }
 
   return (
-    <div className="border-t border-[var(--border-color)]">
+    <div className="flex flex-col h-full border-t border-[var(--border-color)]">
       {/* Diff header */}
       <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-secondary)] border-b border-[var(--border-color)]">
         <span className="text-[11px] text-[var(--text-secondary)] font-medium truncate">
@@ -58,7 +58,7 @@ export function DiffViewer({ filePath }: DiffViewerProps) {
       </div>
 
       {/* Diff body */}
-      <div className="overflow-x-auto overflow-y-auto max-h-[300px] font-mono text-[11px] leading-[18px]">
+      <div className="flex-1 overflow-x-auto overflow-y-auto font-mono text-[11px] leading-[18px]">
         {lines.map((line, idx) => {
           if (line.type === "header") return null;
 

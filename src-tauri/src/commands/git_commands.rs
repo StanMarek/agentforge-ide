@@ -1,5 +1,7 @@
 //! Tauri commands for git operations.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::git::GitManager;
@@ -19,6 +21,13 @@ pub struct GitStatus {
 pub struct GitDiff {
     pub file_path: String,
     pub diff: String,
+}
+
+/// Per-file diff statistics (insertions and deletions).
+#[derive(Debug, Serialize, Deserialize)]
+pub struct FileDiffStat {
+    pub insertions: u32,
+    pub deletions: u32,
 }
 
 /// Get git status for a directory.
@@ -57,4 +66,11 @@ pub async fn git_unstage(path: String, file_path: String) -> Result<(), String> 
 pub async fn git_commit(path: String, message: String) -> Result<String, String> {
     let manager = GitManager::new(&path).map_err(|e| e.to_string())?;
     manager.commit(&message).await.map_err(|e| e.to_string())
+}
+
+/// Get per-file diff statistics (insertions/deletions).
+#[tauri::command]
+pub async fn git_diff_stats(path: String) -> Result<HashMap<String, FileDiffStat>, String> {
+    let manager = GitManager::new(&path).map_err(|e| e.to_string())?;
+    manager.diff_stats().await.map_err(|e| e.to_string())
 }

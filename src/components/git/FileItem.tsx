@@ -9,6 +9,7 @@
 import type { FileStatus, FileSection } from "../../types/git";
 import { getFileName, getFileDir } from "../../utils/gitHelpers";
 import { FileStatusBadge } from "./FileStatusBadge";
+import { useGitStore } from "../../stores/gitStore";
 
 interface FileItemProps {
   filePath: string;
@@ -29,6 +30,9 @@ export function FileItem({
   onStage,
   onUnstage,
 }: FileItemProps) {
+  const diffStats = useGitStore((s) => s.diffStats);
+  const stats = diffStats[filePath];
+
   return (
     <div
       className={`group flex items-center gap-2 px-3 py-1 cursor-pointer hover:bg-[var(--bg-hover)] ${
@@ -48,6 +52,17 @@ export function FileItem({
           {getFileDir(filePath)}
         </span>
       </div>
+
+      {stats && (stats.insertions > 0 || stats.deletions > 0) && (
+        <div className="flex items-center gap-1 text-[10px] font-mono mr-1">
+          {stats.insertions > 0 && (
+            <span className="text-[var(--color-success)]">+{stats.insertions}</span>
+          )}
+          {stats.deletions > 0 && (
+            <span className="text-[var(--color-error)]">-{stats.deletions}</span>
+          )}
+        </div>
+      )}
 
       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
         {section === "staged" && onUnstage && (

@@ -21,6 +21,12 @@ export interface WorktreeInfo {
   is_main: boolean;
 }
 
+/** Per-file diff statistics — mirrors Rust FileDiffStat */
+export interface FileDiffStat {
+  insertions: number;
+  deletions: number;
+}
+
 /** File change status derived from porcelain output */
 export type FileStatus = "added" | "modified" | "deleted" | "renamed" | "untracked";
 

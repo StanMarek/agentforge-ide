@@ -10,7 +10,7 @@
 
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
-import type { GitStatus, WorktreeInfo } from "../types/git";
+import type { GitStatus, WorktreeInfo, FileDiffStat } from "../types/git";
 
 /** Active tab in the git panel */
 export type GitTab = "changes" | "worktrees";
@@ -22,6 +22,7 @@ interface GitState {
   loading: boolean;
   lastError: string | null;
   diffs: Map<string, string>;
+  diffStats: Record<string, FileDiffStat>;
   selectedFile: string | null;
   diffLoading: boolean;
   worktrees: WorktreeInfo[];
@@ -54,6 +55,7 @@ export const useGitStore = create<GitStore>((set, get) => ({
   loading: false,
   lastError: null,
   diffs: new Map(),
+  diffStats: {},
   selectedFile: null,
   diffLoading: false,
   worktrees: [],
@@ -68,9 +70,24 @@ export const useGitStore = create<GitStore>((set, get) => ({
     if (!repoPath) return;
     set({ loading: true, lastError: null });
     try {
-      const status = await invoke<GitStatus>("git_status", { path: repoPath });
-      // Clear cached diffs on status refresh to prevent unbounded growth
-      set({ status, loading: false, diffs: new Map() });
+      const [status, diffStats] = await Promise.all([
+        invoke<GitStatus>("git_status", { path: repoPath }),
+        invoke<Record<string, FileDiffStat>>("git_diff_stats", { path: repoPath }).catch(() => ({})),
+      ]);
+      const allFiles = new Set([
+        ...status.staged,
+        ...status.unstaged,
+        ...status.untracked,
+      ]);
+      set((state) => {
+        const prunedDiffs = new Map<string, string>();
+        for (const [file, diff] of state.diffs) {
+          if (allFiles.has(file)) {
+            prunedDiffs.set(file, diff);
+          }
+        }
+        return { status, loading: false, diffs: prunedDiffs, diffStats };
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       set({ lastError: msg, loading: false });
@@ -82,7 +99,7 @@ export const useGitStore = create<GitStore>((set, get) => ({
     if (!repoPath) return;
     set({ diffLoading: true, selectedFile: filePath });
     try {
-      const diff = await invoke<string>("git_diff", { path: repoPath, filePath });
+      const diff = await invoke<string>("git_diff", { path: repoPath, file_path: filePath });
       set((state) => {
         const newDiffs = new Map(state.diffs);
         newDiffs.set(filePath, diff);
@@ -98,7 +115,7 @@ export const useGitStore = create<GitStore>((set, get) => ({
     const { repoPath } = get();
     if (!repoPath) return;
     try {
-      await invoke("git_stage", { path: repoPath, filePath });
+      await invoke("git_stage", { path: repoPath, file_path: filePath });
       await get().refreshStatus();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -110,7 +127,7 @@ export const useGitStore = create<GitStore>((set, get) => ({
     const { repoPath } = get();
     if (!repoPath) return;
     try {
-      await invoke("git_unstage", { path: repoPath, filePath });
+      await invoke("git_unstage", { path: repoPath, file_path: filePath });
       await get().refreshStatus();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -124,7 +141,7 @@ export const useGitStore = create<GitStore>((set, get) => ({
     try {
       const files = [...status.unstaged, ...status.untracked];
       await Promise.allSettled(
-        files.map((file) => invoke("git_stage", { path: repoPath, filePath: file }))
+        files.map((file) => invoke("git_stage", { path: repoPath, file_path: file }))
       );
       await get().refreshStatus();
     } catch (err) {
@@ -138,7 +155,7 @@ export const useGitStore = create<GitStore>((set, get) => ({
     if (!repoPath || !status) return;
     try {
       await Promise.allSettled(
-        status.staged.map((file) => invoke("git_unstage", { path: repoPath, filePath: file }))
+        status.staged.map((file) => invoke("git_unstage", { path: repoPath, file_path: file }))
       );
       await get().refreshStatus();
     } catch (err) {

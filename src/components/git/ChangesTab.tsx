@@ -2,10 +2,10 @@
 /**
  * ChangesTab — Main changes view with staged/unstaged/untracked sections and diff viewer.
  *
- * Composes ChangeSection components for each file group and shows an inline
- * DiffViewer for the selected file.
+ * Uses react-resizable-panels for a vertical split between file list and diff viewer.
  */
 
+import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
 import { useGitStore } from "../../stores/gitStore";
 import { ChangeSection } from "./ChangeSection";
 import { DiffViewer } from "./DiffViewer";
@@ -36,38 +36,47 @@ export function ChangesTab() {
   }
 
   return (
-    <div className="flex flex-col flex-1 overflow-hidden">
-      {/* File list */}
-      <div className="flex-1 overflow-y-auto">
-        <ChangeSection
-          section="staged"
-          files={status.staged}
-          selectedFile={selectedFile}
-          onSelectFile={selectFile}
-          onUnstage={unstageFile}
-          onBulkAction={unstageAll}
-          bulkActionLabel="Unstage All"
-        />
-        <ChangeSection
-          section="unstaged"
-          files={status.unstaged}
-          selectedFile={selectedFile}
-          onSelectFile={selectFile}
-          onStage={stageFile}
-          onBulkAction={stageAll}
-          bulkActionLabel="Stage All"
-        />
-        <ChangeSection
-          section="untracked"
-          files={status.untracked}
-          selectedFile={selectedFile}
-          onSelectFile={selectFile}
-          onStage={stageFile}
-        />
-      </div>
+    <PanelGroup direction="vertical" className="flex-1">
+      {/* File list panel */}
+      <Panel defaultSize={selectedFile ? 50 : 100} minSize={20}>
+        <div className="overflow-y-auto h-full">
+          <ChangeSection
+            section="staged"
+            files={status.staged}
+            selectedFile={selectedFile}
+            onSelectFile={selectFile}
+            onUnstage={unstageFile}
+            onBulkAction={unstageAll}
+            bulkActionLabel="Unstage All"
+          />
+          <ChangeSection
+            section="unstaged"
+            files={status.unstaged}
+            selectedFile={selectedFile}
+            onSelectFile={selectFile}
+            onStage={stageFile}
+            onBulkAction={stageAll}
+            bulkActionLabel="Stage All"
+          />
+          <ChangeSection
+            section="untracked"
+            files={status.untracked}
+            selectedFile={selectedFile}
+            onSelectFile={selectFile}
+            onStage={stageFile}
+          />
+        </div>
+      </Panel>
 
-      {/* Diff viewer (shown when a file is selected) */}
-      {selectedFile && <DiffViewer filePath={selectedFile} />}
-    </div>
+      {/* Resize handle + Diff viewer panel (only when a file is selected) */}
+      {selectedFile && (
+        <>
+          <PanelResizeHandle className="h-[3px] bg-[var(--border-color)] hover:bg-[var(--accent-primary)] transition-colors cursor-row-resize" />
+          <Panel defaultSize={50} minSize={15}>
+            <DiffViewer filePath={selectedFile} />
+          </Panel>
+        </>
+      )}
+    </PanelGroup>
   );
 }
