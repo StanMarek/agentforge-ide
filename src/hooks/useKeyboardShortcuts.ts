@@ -37,7 +37,7 @@ export function useKeyboardShortcuts() {
         const timestamp = new Date().toISOString().slice(11, 19).replace(/:/g, "");
         store.spawnAgent(`Agent-${timestamp}`, {
           working_dir: ".",
-          model: "sonnet",
+          model: "opus",
         }).catch((err) => {
           console.error("[useKeyboardShortcuts] Failed to spawn agent:", err);
         });

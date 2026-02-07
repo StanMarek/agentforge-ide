@@ -23,7 +23,7 @@ use crate::commands::{
         get_agent_status, list_agents, resize_agent_terminal, restart_agent, send_agent_input,
         spawn_agent, stop_agent, stop_all_agents,
     },
-    git_commands::{git_commit, git_diff, git_stage, git_status, git_unstage},
+    git_commands::{git_commit, git_diff, git_diff_stats, git_stage, git_status, git_unstage},
     workspace_commands::{create_worktree, list_worktrees, remove_worktree},
 };
 use crate::state::AppState;
@@ -117,6 +117,7 @@ pub fn run() {
             // Git commands
             git_status,
             git_diff,
+            git_diff_stats,
             git_stage,
             git_unstage,
             git_commit,

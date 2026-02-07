@@ -8,7 +8,7 @@ use std::process::Stdio;
 use thiserror::Error;
 use tokio::process::Command;
 
-use crate::commands::git_commands::GitStatus;
+use crate::commands::git_commands::{FileDiffStat, GitStatus};
 
 /// Errors that can occur during git operations.
 #[derive(Debug, Error)]
@@ -164,6 +164,43 @@ impl GitManager {
         Ok(commit_hash)
     }
 
+    /// Get per-file diff statistics (insertions/deletions) for both staged and unstaged changes.
+    pub async fn diff_stats(&self) -> Result<std::collections::HashMap<String, FileDiffStat>, GitError> {
+        let mut stats: std::collections::HashMap<String, FileDiffStat> = std::collections::HashMap::new();
+
+        // Unstaged changes: git diff --numstat
+        let unstaged = Command::new("git")
+            .args(["diff", "--numstat"])
+            .current_dir(&self.repo_path)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .await?;
+
+        if !unstaged.status.success() {
+            let stderr = String::from_utf8_lossy(&unstaged.stderr);
+            return Err(GitError::GitError(format!("git diff --numstat failed: {stderr}")));
+        }
+        parse_numstat(&String::from_utf8_lossy(&unstaged.stdout), &mut stats);
+
+        // Staged changes: git diff --cached --numstat
+        let staged = Command::new("git")
+            .args(["diff", "--cached", "--numstat"])
+            .current_dir(&self.repo_path)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .await?;
+
+        if !staged.status.success() {
+            let stderr = String::from_utf8_lossy(&staged.stderr);
+            return Err(GitError::GitError(format!("git diff --cached --numstat failed: {stderr}")));
+        }
+        parse_numstat(&String::from_utf8_lossy(&staged.stdout), &mut stats);
+
+        Ok(stats)
+    }
+
     /// Get the current branch name.
     async fn get_current_branch(&self) -> Result<String, GitError> {
         let output = Command::new("git")
@@ -216,4 +253,30 @@ fn parse_git_status(output: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
     }
 
     (staged, unstaged, untracked)
+}
+
+/// Parse `git diff --numstat` output and accumulate into the stats map.
+///
+/// Each line has format: `<insertions>\t<deletions>\t<file_path>`
+/// Binary files show `-\t-\t<path>` which are skipped.
+fn parse_numstat(output: &str, stats: &mut std::collections::HashMap<String, FileDiffStat>) {
+    for line in output.lines() {
+        let parts: Vec<&str> = line.splitn(3, '\t').collect();
+        if parts.len() != 3 {
+            continue;
+        }
+        let Ok(ins) = parts[0].parse::<u32>() else {
+            continue; // binary file shows "-"
+        };
+        let Ok(del) = parts[1].parse::<u32>() else {
+            continue;
+        };
+        let path = parts[2].to_string();
+        let entry = stats.entry(path).or_insert(FileDiffStat {
+            insertions: 0,
+            deletions: 0,
+        });
+        entry.insertions += ins;
+        entry.deletions += del;
+    }
 }

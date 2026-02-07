@@ -36,7 +36,7 @@ export function LeftSidebar() {
     const name = `Agent-${timestamp}`;
     spawnAgent(name, {
       working_dir: ".",
-      model: "sonnet",
+      model: "opus",
     }).catch((err) => {
       console.error("[LeftSidebar] Failed to spawn agent:", err);
     });

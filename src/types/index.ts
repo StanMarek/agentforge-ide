@@ -49,3 +49,10 @@ export type {
   MessageRole,
   ChatMessage,
 } from "./messages";
+
+export type {
+  GitStatus,
+  WorktreeInfo,
+  FileStatus,
+  FileSection,
+} from "./git";

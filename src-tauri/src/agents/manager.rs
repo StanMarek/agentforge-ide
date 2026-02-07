@@ -345,7 +345,7 @@ impl Default for AgentConfig {
     fn default() -> Self {
         Self {
             working_dir: PathBuf::from("."),
-            model: None,
+            model: Some("opus".to_string()),
             max_turns: None,
             allowed_tools: Vec::new(),
             system_prompt: None,
@@ -527,6 +527,7 @@ impl AgentManager {
 
         // Optional configuration
         if let Some(ref model) = config.model {
+            tracing::info!(agent_id = %id, model = %model, "Setting agent model");
             cmd.arg("--model").arg(model);
         }
 

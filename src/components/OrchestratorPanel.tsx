@@ -71,8 +71,8 @@ function AgentCreationForm({
           onChange={(e) => onFormChange({ ...formData, model: e.target.value })}
           className={inputClass}
         >
-          <option value="sonnet">Sonnet</option>
           <option value="opus">Opus</option>
+          <option value="sonnet">Sonnet</option>
           <option value="haiku">Haiku</option>
         </select>
       </div>
@@ -138,7 +138,7 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState<AgentFormData>({
     name: "",
-    model: "sonnet",
+    model: "opus",
     workingDir: ".",
   });
 
@@ -172,12 +172,12 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
       console.error("[OrchestratorPanel] Failed to spawn agent:", err);
     });
     setShowForm(false);
-    setFormData({ name: "", model: "sonnet", workingDir: "." });
+    setFormData({ name: "", model: "opus", workingDir: "." });
   };
 
   const handleCancel = () => {
     setShowForm(false);
-    setFormData({ name: "", model: "sonnet", workingDir: "." });
+    setFormData({ name: "", model: "opus", workingDir: "." });
   };
 
   const handleStopAll = async () => {
