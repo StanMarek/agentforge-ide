@@ -14,6 +14,7 @@ import { ChatInput } from "./ChatInput";
 import { MessageList } from "./MessageList";
 import { InputRequestBanner } from "./InputRequestBanner";
 import { PermissionCard } from "./PermissionCard";
+import { QuickResponses, getQuickResponseOptions } from "./QuickResponses";
 
 /** Error boundary for catching render errors */
 interface ErrorBoundaryState {
@@ -139,6 +140,17 @@ function ChatPanelContent({ agentId }: ChatPanelProps) {
             onDeny={handleDeny}
           />
         </div>
+      )}
+
+      {/* Quick responses (when waiting for permission) */}
+      {isWaitingForPermission && (
+        <QuickResponses
+          options={getQuickResponseOptions(
+            firstDenial?.tool_name,
+            firstDenial?.tool_input
+          )}
+          onSelect={handleSend}
+        />
       )}
 
       {/* Input */}

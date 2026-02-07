@@ -10,3 +10,4 @@ export { CodeBlock } from "./CodeBlock";
 export { ChatInput } from "./ChatInput";
 export { InputRequestBanner } from "./InputRequestBanner";
 export { PermissionCard } from "./PermissionCard";
+export { QuickResponses, getQuickResponseOptions } from "./QuickResponses";
