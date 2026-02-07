@@ -44,11 +44,14 @@ interface OutputBuffer {
   lastUpdate: number;
 }
 
+/** Maximum number of sent messages to store per agent */
+const MAX_SENT_MESSAGES_PER_AGENT = 200;
+
 /** Maximum number of agents visible in terminal grid */
 const MAX_VISIBLE_AGENTS = 4;
 
 /** View mode for agent display */
-type ViewMode = "terminal" | "chat";
+export type ViewMode = "terminal" | "chat";
 
 /** Agent store state */
 interface AgentState {
@@ -70,8 +73,10 @@ interface AgentState {
   agentEvents: Map<AgentId, ClaudeEvent[]>;
   /** Map of agent ID to pending permission denials (JSON mode) */
   pendingPermissions: Map<AgentId, PermissionDenial[]>;
-  /** View mode toggle */
-  viewMode: ViewMode;
+  /** Map of agent ID to view mode (per-agent toggle) */
+  agentViewModes: Map<AgentId, ViewMode>;
+  /** Map of agent ID to sent user messages (for chat display) */
+  sentMessages: Map<AgentId, { text: string; timestamp: number }[]>;
 }
 
 /** Agent store actions */
@@ -88,8 +93,8 @@ interface AgentActions {
   stopAllAgents: () => Promise<StopAllResponse>;
   /** Restart an agent */
   restartAgent: (agentId: AgentId) => Promise<RestartResponse>;
-  /** Send input to an agent */
-  sendInput: (agentId: AgentId, input: string) => Promise<void>;
+  /** Send input to an agent. Set isPermissionResponse to skip chat display. */
+  sendInput: (agentId: AgentId, input: string, isPermissionResponse?: boolean) => Promise<void>;
   /** Resize an agent's terminal */
   resizeTerminal: (agentId: AgentId, size: TerminalSize) => Promise<void>;
   /** Get agent status */
@@ -119,8 +124,10 @@ interface AgentActions {
   getPendingPermissions: (agentId: AgentId) => PermissionDenial[];
   /** Clear events for an agent */
   clearAgentEvents: (agentId: AgentId) => void;
-  /** Set view mode (terminal or chat) */
-  setViewMode: (mode: ViewMode) => void;
+  /** Set view mode for a specific agent */
+  setAgentViewMode: (agentId: AgentId, mode: ViewMode) => void;
+  /** Get view mode for a specific agent (defaults to terminal) */
+  getAgentViewMode: (agentId: AgentId) => ViewMode;
   /** Get agents waiting for permission */
   getAgentsWaitingForPermission: () => AgentInfo[];
   /** Get working agents */
@@ -155,7 +162,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   initializationFailed: false,
   agentEvents: new Map(),
   pendingPermissions: new Map(),
-  viewMode: "terminal", // Default to terminal for backward compat
+  agentViewModes: new Map(), // Per-agent view mode, defaults to terminal
+  sentMessages: new Map(),
 
   setupEventListeners: async () => {
     const state = get();
@@ -183,7 +191,6 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         "agent:spawned",
         (event) => {
           const { agent_id, name } = event.payload;
-          console.log(`[Event] agent:spawned - ${name} (${agent_id})`);
 
           set((state) => {
             const newAgents = new Map(state.agents);
@@ -271,7 +278,6 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         "agent:stopped",
         (event) => {
           const { agent_id } = event.payload;
-          console.log(`[Event] agent:stopped - ${agent_id}`);
 
           set((state) => {
             const newAgents = new Map(state.agents);
@@ -296,9 +302,6 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         "agent:restarted",
         (event) => {
           const { old_agent_id, new_agent_id, name } = event.payload;
-          console.log(
-            `[Event] agent:restarted - ${name} (${old_agent_id} -> ${new_agent_id})`
-          );
 
           set((state) => {
             const newAgents = new Map(state.agents);
@@ -375,7 +378,6 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         "agent:status-changed",
         (event) => {
           const { agent_id, status, permission_denials } = event.payload;
-          console.log(`[Event] agent:status-changed - ${agent_id} -> ${typeof status === 'string' ? status : 'error'}`);
 
           set((state) => {
             const newAgents = new Map(state.agents);
@@ -403,7 +405,6 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         initializationFailed: false,
         lastError: null,
       });
-      console.log("[AgentStore] Event listeners set up (including JSON mode)");
     } catch (err) {
       cleanupOnError();
       const errorMessage =
@@ -429,7 +430,6 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       }
     }
     set({ listenersActive: false, unlistenFns: [] });
-    console.log("[AgentStore] Event listeners cleaned up");
   },
 
   spawnAgent: async (name, config) => {
@@ -484,7 +484,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     }
   },
 
-  sendInput: async (agentId, input) => {
+  sendInput: async (agentId, input, isPermissionResponse = false) => {
     try {
       await invoke("send_agent_input", { id: agentId, input });
     } catch (err) {
@@ -492,6 +492,22 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         err instanceof Error ? err.message : "Failed to send input";
       set({ lastError: errorMessage });
       throw err;
+    }
+
+    // Track user messages for chat display after successful delivery
+    if (!isPermissionResponse) {
+      set((state) => {
+        const newSentMessages = new Map(state.sentMessages);
+        const existing = newSentMessages.get(agentId) ?? [];
+        const updated = [...existing, { text: input, timestamp: Date.now() }];
+        // Cap size to prevent unbounded growth
+        if (updated.length > MAX_SENT_MESSAGES_PER_AGENT) {
+          newSentMessages.set(agentId, updated.slice(-MAX_SENT_MESSAGES_PER_AGENT));
+        } else {
+          newSentMessages.set(agentId, updated);
+        }
+        return { sentMessages: newSentMessages };
+      });
     }
   },
 
@@ -624,8 +640,16 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     });
   },
 
-  setViewMode: (mode) => {
-    set({ viewMode: mode });
+  setAgentViewMode: (agentId, mode) => {
+    set((state) => {
+      const newViewModes = new Map(state.agentViewModes);
+      newViewModes.set(agentId, mode);
+      return { agentViewModes: newViewModes };
+    });
+  },
+
+  getAgentViewMode: (agentId) => {
+    return get().agentViewModes.get(agentId) ?? "terminal";
   },
 
   getAgentsWaitingForPermission: () => {

@@ -4,3 +4,4 @@
 
 export { useTauriEvents } from "./useTauriEvents";
 export { useAgentOutput, useAgentOutputBuffer } from "./useAgentOutput";
+export { useAgentMessages } from "./useAgentMessages";

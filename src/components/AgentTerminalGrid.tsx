@@ -6,6 +6,8 @@
  * - 1 agent: Full width/height single panel
  * - 2 agents: Horizontal 50/50 split
  * - 3-4 agents: 2x2 grid using nested PanelGroups
+ *
+ * Uses v3 warm muted palette.
  */
 
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
@@ -24,7 +26,7 @@ export interface AgentTerminalGridProps {
  */
 function EmptyState() {
   return (
-    <div className="flex flex-col items-center justify-center h-full bg-[#0f0f14] text-center px-8">
+    <div className="flex flex-col items-center justify-center h-full bg-[#161616] text-center px-8">
       {/* Large muted terminal icon */}
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -32,24 +34,23 @@ function EmptyState() {
         fill="none"
         stroke="currentColor"
         strokeWidth="1.5"
-        className="w-16 h-16 text-[#3b4261] mb-4"
+        className="w-16 h-16 text-[#303030] mb-4"
       >
         <rect x="2" y="4" width="20" height="16" rx="2" />
         <path d="M6 10l3 2-3 2" />
         <path d="M11 14h4" />
       </svg>
 
-      <h2 className="text-xl font-semibold text-[#565f89] mb-2">
+      <h2 className="text-xl font-semibold text-[#606060] mb-2">
         No Agents Running
       </h2>
-      <p className="text-[#3b4261] max-w-sm mb-4">
+      <p className="text-[#404040] max-w-sm mb-4">
         Create a new agent from the sidebar to get started.
-        Agents will appear here as interactive terminals.
+        Agents will appear here as interactive chat panels.
       </p>
-      {/* TODO: Add platform detection for cross-platform shortcut display */}
-      <p className="text-xs text-[#3b4261]">
-        <kbd className="px-1.5 py-0.5 bg-[#1a1b26] rounded border border-[#3b4261]">
-          ⌘N
+      <p className="text-xs text-[#404040]">
+        <kbd className="px-1.5 py-0.5 bg-[#1c1c1c] rounded border border-[#303030] text-[#606060]">
+          + New
         </kbd>
         {" "}to create new agent
       </p>
@@ -142,7 +143,7 @@ export function AgentTerminalGrid({ agentIds, className = "" }: AgentTerminalGri
   const count = agentIds.length;
 
   return (
-    <div className={`h-full bg-[#0f0f14] ${className}`}>
+    <div className={`h-full bg-[#161616] ${className}`}>
       {count === 0 && <EmptyState />}
       {count === 1 && <SingleAgentLayout agentId={agentIds[0]} />}
       {count === 2 && <TwoAgentLayout agentIds={[agentIds[0], agentIds[1]]} />}
