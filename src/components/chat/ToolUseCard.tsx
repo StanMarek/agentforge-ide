@@ -22,30 +22,30 @@ export function ToolUseCard({ tool }: ToolUseCardProps) {
   const command = tool.input.command as string | undefined;
 
   return (
-    <div className="rounded-lg border border-[#303030] overflow-hidden my-2 bg-[#242424]">
+    <div className="rounded-[5px] border border-[var(--border-color)] overflow-hidden my-2 bg-[var(--bg-tertiary)]">
       {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 bg-[#1c1c1c] border-b border-[#303030]">
+      <div className="flex items-center justify-between px-2.5 py-1.5 bg-[var(--bg-secondary)] border-b border-[var(--border-color)]">
         <div className="flex items-center gap-2">
           <span
-            className="w-5 h-5 rounded flex items-center justify-center text-xs font-semibold text-white"
-            style={{ backgroundColor: toolStyle.color }}
+            className="w-4 h-4 rounded-[3px] flex items-center justify-center text-[9px] font-semibold"
+            style={{ backgroundColor: toolStyle.bgColor, color: toolStyle.color }}
           >
             {toolStyle.icon}
           </span>
           <span
-            className="font-medium text-sm"
+            className="font-medium text-[11px]"
             style={{ color: toolStyle.color }}
           >
             {tool.name}
           </span>
           {filePath && (
-            <span className="text-xs text-[#606060] truncate max-w-[200px]">
+            <span className="text-[10px] text-[var(--text-muted)] truncate max-w-[200px]">
               {filePath}
             </span>
           )}
         </div>
         <span
-          className="text-xs px-2 py-0.5 rounded"
+          className="text-[10px] px-1.5 py-0.5 rounded"
           style={{ color: statusStyle.color, backgroundColor: statusStyle.bgColor }}
         >
           {statusStyle.text}
@@ -54,21 +54,21 @@ export function ToolUseCard({ tool }: ToolUseCardProps) {
 
       {/* Content preview */}
       {command && (
-        <div className="px-3 py-2">
-          <code className="text-xs text-[#a0a0a0] font-mono">{command}</code>
+        <div className="px-2.5 py-2 font-mono text-[11px] text-[var(--text-secondary)]">
+          {command}
         </div>
       )}
 
       {/* Result (if completed successfully) */}
       {tool.result && tool.status === "completed" && !tool.isError && (
-        <div className="border-t border-[#303030]">
+        <div className="border-t border-[var(--border-color)]">
           <CodeBlock code={tool.result.slice(0, 500)} maxHeight="100px" />
         </div>
       )}
 
       {/* Error display (mutually exclusive with success result) */}
       {tool.isError && tool.result && (
-        <div className="px-3 py-2 bg-[#c06060]/10 text-[#c06060] text-xs">
+        <div className="px-2.5 py-2 bg-[var(--color-error-muted)] text-[var(--color-error)] text-[11px]">
           {tool.result.slice(0, 200)}
         </div>
       )}

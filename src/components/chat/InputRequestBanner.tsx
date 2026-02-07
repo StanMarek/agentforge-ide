@@ -11,17 +11,17 @@ interface InputRequestBannerProps {
 
 export function InputRequestBanner({ reason }: InputRequestBannerProps) {
   return (
-    <div className="bg-[#c9775a]/10 border-b border-[#c9775a]/30 px-4 py-3">
-      <div className="flex items-center gap-2">
-        <span className="text-lg">⚠️</span>
-        <div>
-          <p className="text-[#c9775a] font-medium text-sm">
-            Agent needs your input
-          </p>
-          {reason && (
-            <p className="text-[#a0a0a0] text-xs mt-0.5">{reason}</p>
-          )}
-        </div>
+    <div className="flex items-center gap-2.5 px-3.5 py-2.5 bg-[var(--accent-primary-muted)] border-b-2 border-[var(--accent-primary)]">
+      <div className="w-7 h-7 rounded-[5px] bg-[var(--accent-primary)] text-white text-[14px] flex items-center justify-center">
+        !
+      </div>
+      <div className="flex-1">
+        <p className="text-[12px] font-semibold text-[var(--accent-primary)]">
+          Agent needs your input
+        </p>
+        {reason && (
+          <p className="text-[11px] text-[var(--text-secondary)]">{reason}</p>
+        )}
       </div>
     </div>
   );

@@ -41,7 +41,7 @@ export function CodeBlock({
 
   return (
     <div
-      className="rounded overflow-auto bg-[#161616] p-3"
+      className="rounded overflow-auto bg-[var(--bg-primary)] p-3"
       style={{ maxHeight }}
     >
       {html ? (
@@ -49,7 +49,7 @@ export function CodeBlock({
           <code dangerouslySetInnerHTML={{ __html: html }} />
         </pre>
       ) : (
-        <pre className="text-xs text-[#a0a0a0] font-mono whitespace-pre-wrap m-0">
+        <pre className="text-xs text-[var(--text-secondary)] font-mono whitespace-pre-wrap m-0">
           {code}
         </pre>
       )}

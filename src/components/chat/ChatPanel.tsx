@@ -116,7 +116,7 @@ function ChatPanelContent({ agentId }: ChatPanelProps) {
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#161616]">
+    <div className="flex flex-col h-full bg-[var(--bg-chat)]">
       {/* Input request banner */}
       {isWaitingForPermission && (
         <InputRequestBanner
@@ -157,6 +157,7 @@ function ChatPanelContent({ agentId }: ChatPanelProps) {
       <ChatInput
         onSend={handleSend}
         disabled={false}
+        attention={isWaitingForPermission}
         placeholder={
           isWaitingForPermission
             ? "Respond to permission request..."

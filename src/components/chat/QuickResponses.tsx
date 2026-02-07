@@ -20,15 +20,15 @@ export function QuickResponses({ options, onSelect }: QuickResponsesProps) {
   if (options.length === 0) return null;
 
   return (
-    <div className="flex flex-wrap gap-1.5 px-4 pb-2">
+    <div className="flex flex-wrap gap-1.5 px-3.5 pb-2">
       {options.map((option) => (
         <button
           key={option.label}
           onClick={() => onSelect(option.message)}
           className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
             option.variant === "approve"
-              ? "text-[#5a9a50] bg-[#5a9a50]/10 border border-[#5a9a50]/30 hover:bg-[#5a9a50]/20"
-              : "text-[#a0a0a0] bg-[#242424] border border-[#303030] hover:bg-[#2a2a2a] hover:text-[#e0e0e0]"
+              ? "text-[var(--color-success)] bg-[var(--color-success-muted)] border border-[var(--color-success)]/30 hover:bg-[var(--color-success)]/20"
+              : "text-[var(--text-secondary)] bg-[var(--bg-tertiary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           }`}
         >
           {option.label}

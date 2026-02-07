@@ -15,7 +15,10 @@ interface MessageBubbleProps {
 function renderContent(content: MessageContent, key: string) {
   if (content.type === "text") {
     return (
-      <div key={key} className="text-[#e0e0e0] text-sm whitespace-pre-wrap">
+      <div
+        key={key}
+        className="text-[13px] leading-[1.5] text-[var(--text-primary)] whitespace-pre-wrap"
+      >
         {content.text}
       </div>
     );
@@ -32,27 +35,35 @@ export function MessageBubble({ message }: MessageBubbleProps) {
   const isAssistant = message.role === "assistant";
 
   return (
-    <div className={`flex gap-3 ${isAssistant ? "" : "flex-row-reverse"}`}>
+    <div
+      className={`flex gap-2.5 max-w-[85%] ${
+        isAssistant ? "self-start" : "self-end flex-row-reverse"
+      }`}
+    >
       {/* Avatar — rounded square, 26px, solid bg with letter */}
       <div
-        className="w-[26px] h-[26px] rounded flex items-center justify-center shrink-0"
-        style={{ backgroundColor: isAssistant ? "#c9775a" : "#5090c0" }}
+        className="w-[26px] h-[26px] rounded-[4px] flex items-center justify-center shrink-0 text-[11px]"
+        style={{
+          backgroundColor: isAssistant
+            ? "var(--accent-primary)"
+            : "var(--color-info)",
+        }}
       >
-        <span className="text-xs font-semibold text-white">
+        <span className="font-semibold text-white">
           {isAssistant ? "C" : "U"}
         </span>
       </div>
 
       {/* Content */}
-      <div className={`flex-1 max-w-[85%] ${isAssistant ? "" : "text-right"}`}>
+      <div className={`flex-1 ${isAssistant ? "" : "text-right"}`}>
         {isAssistant ? (
-          <div className="bg-[#242424] border border-[#303030] rounded-lg px-3 py-2">
+          <div className="bg-[var(--assistant-bubble)] border border-[var(--border-color)] rounded-[6px] rounded-bl-[2px] px-3 py-2.5">
             {message.content.map((block, idx) =>
               renderContent(block, `${message.id}-${idx}`)
             )}
           </div>
         ) : (
-          <div className="inline-block bg-[#1e3a50] rounded-lg px-3 py-2">
+          <div className="inline-block bg-[var(--user-bubble)] rounded-[6px] rounded-br-[2px] px-3 py-2.5">
             {message.content.map((block, idx) =>
               renderContent(block, `${message.id}-${idx}`)
             )}

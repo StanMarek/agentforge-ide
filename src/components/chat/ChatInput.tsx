@@ -11,12 +11,14 @@ interface ChatInputProps {
   onSend: (message: string) => void;
   disabled?: boolean;
   placeholder?: string;
+  attention?: boolean;
 }
 
 export function ChatInput({
   onSend,
   disabled = false,
   placeholder = "Type a message...",
+  attention = false,
 }: ChatInputProps) {
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -48,7 +50,13 @@ export function ChatInput({
   };
 
   return (
-    <div className="border-t border-[#303030] p-3 bg-[#1c1c1c]">
+    <div
+      className={`px-3.5 py-2.5 ${
+        attention
+          ? "border-t-2 border-[var(--accent-primary)] bg-gradient-to-b from-[var(--accent-primary-muted)] to-[var(--bg-secondary)]"
+          : "border-t border-[var(--border-color)] bg-[var(--bg-secondary)]"
+      }`}
+    >
       <div className="flex gap-2 items-end">
         <textarea
           ref={textareaRef}
@@ -58,14 +66,14 @@ export function ChatInput({
           disabled={disabled}
           placeholder={placeholder}
           rows={1}
-          className="flex-1 bg-[#242424] border border-[#303030] rounded-lg px-3 py-2 text-[#e0e0e0] text-sm resize-none focus:outline-none focus:border-[#c9775a] disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex-1 min-h-[38px] bg-[var(--bg-tertiary)] border border-[var(--border-color)] rounded-[6px] px-3 py-2 text-[13px] text-[var(--text-primary)] resize-none focus:outline-none focus:border-[var(--accent-primary)] placeholder:text-[var(--text-muted)] disabled:opacity-50 disabled:cursor-not-allowed"
         />
         <button
           onClick={handleSubmit}
           disabled={disabled || !value.trim()}
-          className="px-4 py-2 bg-[#c9775a] text-white rounded-lg text-sm font-medium hover:bg-[#c9775a]/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="w-[38px] h-[38px] bg-[var(--accent-primary)] text-white rounded-[6px] text-[14px] font-semibold hover:bg-[var(--accent-primary-light)] disabled:bg-[var(--bg-tertiary)] disabled:text-[var(--text-muted)] disabled:cursor-not-allowed transition-colors"
         >
-          Send
+          ^
         </button>
       </div>
     </div>

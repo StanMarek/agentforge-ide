@@ -34,7 +34,7 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
   const agent = useAgentStore((state) => state.agents.get(agentId));
   const stopAgent = useAgentStore((state) => state.stopAgent);
   const removeFromVisible = useAgentStore((state) => state.removeFromVisible);
-  const viewMode = useAgentStore((state) => state.getAgentViewMode(agentId));
+  const viewMode = useAgentStore((state) => state.agentViewModes.get(agentId) ?? "chat");
   const setViewMode = useAgentStore((state) => state.setAgentViewMode);
 
   if (!agent) {
