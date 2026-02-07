@@ -14,7 +14,7 @@
 import { useAgentStore } from "../stores/agentStore";
 import { ChatPanel } from "./chat";
 import { AgentTerminal } from "./AgentTerminal";
-import { getStatusProps, getStatusText, getStatusLabel } from "../utils/agentStatus";
+import { getStatusProps, getStatusText, getStatusLabel, isActiveStatus } from "../utils/agentStatus";
 import type { AgentId } from "../types/agent";
 import type { ViewMode } from "../stores/agentStore";
 
@@ -53,13 +53,13 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
   const statusProps = getStatusProps(agent.status);
   const statusText = getStatusText(agent.status);
   const statusLabel = getStatusLabel(agent.status);
-  const isStoppable = statusText === "running" || statusText === "busy" || statusText === "starting" || statusText === "working";
+  const isStoppable = isActiveStatus(statusText);
 
   const handleStop = async () => {
     try {
       await stopAgent(agentId);
-    } catch {
-      // Error is already set in agentStore.lastError
+    } catch (err) {
+      console.error("[AgentPanel] Failed to stop agent:", err);
     }
   };
 

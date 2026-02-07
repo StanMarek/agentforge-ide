@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useAgentStore } from "../../stores/agentStore";
-import { getStatusText } from "../../utils/agentStatus";
+import { getStatusText, isActiveStatus } from "../../utils/agentStatus";
 
 export function TitleBar() {
   const agentsMap = useAgentStore((state) => state.agents);
@@ -8,15 +8,7 @@ export function TitleBar() {
 
   const runningCount = useMemo(
     () =>
-      agents.filter((agent) => {
-        const status = getStatusText(agent.status);
-        return (
-          status === "running" ||
-          status === "busy" ||
-          status === "starting" ||
-          status === "working"
-        );
-      }).length,
+      agents.filter((agent) => isActiveStatus(getStatusText(agent.status))).length,
     [agents]
   );
 

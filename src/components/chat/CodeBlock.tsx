@@ -34,7 +34,12 @@ export function CodeBlock({
   const html = useMemo(() => {
     const lang = language && Prism.languages[language] ? language : undefined;
     if (lang) {
-      return Prism.highlight(code, Prism.languages[lang], lang);
+      try {
+        return Prism.highlight(code, Prism.languages[lang], lang);
+      } catch {
+        // Fall back to unhighlighted rendering on malformed input
+        return null;
+      }
     }
     return null;
   }, [code, language]);

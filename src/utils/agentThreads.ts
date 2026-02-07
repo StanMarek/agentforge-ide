@@ -29,7 +29,7 @@ interface BuildThreadItemsOptions {
 }
 
 function formatRelativeTime(timestamp: number | null, now: number): string {
-  if (!timestamp) return "-";
+  if (timestamp === null) return "-";
   const diff = Math.max(0, now - timestamp);
   if (diff < 60_000) return "now";
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
@@ -49,6 +49,11 @@ function getLastActivityTimestamp(
   }
   const events = agentEvents.get(agentId);
   if (events && events.length > 0) {
+    // Use the last event's timestamp if available, otherwise approximate with now
+    const lastEvent = events[events.length - 1];
+    if (lastEvent && "timestamp" in lastEvent && typeof lastEvent.timestamp === "number") {
+      return lastEvent.timestamp;
+    }
     return now;
   }
   return null;

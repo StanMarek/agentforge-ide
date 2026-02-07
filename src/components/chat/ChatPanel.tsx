@@ -9,7 +9,7 @@ import { Component, type ReactNode } from "react";
 import type { AgentId } from "../../types/agent";
 import { useAgentStore } from "../../stores/agentStore";
 import { useAgentMessages } from "../../hooks/useAgentMessages";
-import { getStatusText } from "../../utils/agentStatus";
+import { isActiveStatus, getStatusText } from "../../utils/agentStatus";
 import { ChatInput } from "./ChatInput";
 import { MessageList } from "./MessageList";
 import { InputRequestBanner } from "./InputRequestBanner";
@@ -33,6 +33,10 @@ class ChatErrorBoundary extends Component<
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error("[ChatErrorBoundary]", error, info.componentStack);
   }
 
   render() {
@@ -73,13 +77,13 @@ function ChatPanelContent({ agentId }: ChatPanelProps) {
 
   // Determine if agent is actively working
   const statusText = agent ? getStatusText(agent.status) : "stopped";
-  const isWorking = statusText === "running" || statusText === "busy" || statusText === "working" || statusText === "starting";
+  const isWorking = isActiveStatus(statusText);
 
   const handleSend = async (message: string) => {
     try {
       await sendInput(agentId, message);
-    } catch {
-      // Error is already set in agentStore.lastError
+    } catch (err) {
+      console.error("[ChatPanel] Failed to send message:", err);
     }
   };
 
@@ -91,15 +95,15 @@ function ChatPanelContent({ agentId }: ChatPanelProps) {
       if (firstDenial) {
         const toolName = firstDenial.tool_name;
         const input = firstDenial.tool_input;
-        const filePath = input.file_path as string | undefined;
-        const command = input.command as string | undefined;
+        const filePath = typeof input.file_path === "string" ? input.file_path : undefined;
+        const command = typeof input.command === "string" ? input.command : undefined;
         const detail = filePath ? ` on "${filePath}"` : command ? ` with command "${command}"` : "";
         await sendInput(agentId, `I approve. Please proceed with the ${toolName} tool call${detail}. You have permission.`, true);
       } else {
         await sendInput(agentId, "I approve. Please proceed with the tool call. You have permission.", true);
       }
-    } catch {
-      // Error is already set in agentStore.lastError
+    } catch (err) {
+      console.error("[ChatPanel] Failed to approve:", err);
     }
   };
 
@@ -110,8 +114,8 @@ function ChatPanelContent({ agentId }: ChatPanelProps) {
       } else {
         await sendInput(agentId, "I do not approve. Please find an alternative approach.", true);
       }
-    } catch {
-      // Error is already set in agentStore.lastError
+    } catch (err) {
+      console.error("[ChatPanel] Failed to deny:", err);
     }
   };
 
@@ -150,6 +154,7 @@ function ChatPanelContent({ agentId }: ChatPanelProps) {
             firstDenial?.tool_input
           )}
           onSelect={handleSend}
+          onApprove={handleApprove}
         />
       )}
 

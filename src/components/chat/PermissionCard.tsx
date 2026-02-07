@@ -18,8 +18,8 @@ export function PermissionCard({
   onApprove,
   onDeny,
 }: PermissionCardProps) {
-  const command = denial.tool_input.command as string | undefined;
-  const filePath = denial.tool_input.file_path as string | undefined;
+  const command = typeof denial.tool_input.command === "string" ? denial.tool_input.command : undefined;
+  const filePath = typeof denial.tool_input.file_path === "string" ? denial.tool_input.file_path : undefined;
 
   return (
     <div className="rounded-[6px] border border-[var(--accent-primary)] overflow-hidden my-3 bg-[var(--bg-tertiary)]">

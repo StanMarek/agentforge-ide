@@ -27,8 +27,8 @@ export function LeftSidebar() {
     spawnAgent(name, {
       working_dir: ".",
       model: "sonnet",
-    }).catch(() => {
-      // errors are handled in store
+    }).catch((err) => {
+      console.error("[LeftSidebar] Failed to spawn agent:", err);
     });
   };
 

@@ -32,6 +32,10 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, AppErrorBounda
     return { hasError: true, error };
   }
 
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error("[AppErrorBoundary]", error, info.componentStack);
+  }
+
   render() {
     if (this.state.hasError) {
       return (

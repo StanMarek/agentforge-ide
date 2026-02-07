@@ -1,20 +1,25 @@
 import { useMemo } from "react";
 import { useAgentStore } from "../../stores/agentStore";
-import { getStatusLabel, getStatusProps } from "../../utils/agentStatus";
+import { getStatusLabel, getStatusProps, getStatusText, isActiveStatus } from "../../utils/agentStatus";
 import { ChatPanel } from "../chat";
 
 export function MainChat() {
   const activeAgentId = useAgentStore((state) => state.activeAgentId);
-  const activeAgent = useAgentStore((state) =>
-    activeAgentId ? state.agents.get(activeAgentId) : undefined
-  );
+  const agents = useAgentStore((state) => state.agents);
   const stopAgent = useAgentStore((state) => state.stopAgent);
+
+  const activeAgent = useMemo(
+    () => (activeAgentId ? agents.get(activeAgentId) : undefined),
+    [agents, activeAgentId]
+  );
 
   const statusProps = useMemo(
     () => (activeAgent ? getStatusProps(activeAgent.status) : null),
     [activeAgent]
   );
   const statusLabel = activeAgent ? getStatusLabel(activeAgent.status) : "";
+  const statusText = activeAgent ? getStatusText(activeAgent.status) : "stopped";
+  const isStoppable = isActiveStatus(statusText);
   const isWaiting = activeAgent?.status === "waiting_for_permission";
   const branchLabel = activeAgent
     ? `agent-${activeAgent.id.slice(0, 6)}`
@@ -22,8 +27,8 @@ export function MainChat() {
 
   const handleStop = () => {
     if (!activeAgentId) return;
-    stopAgent(activeAgentId).catch(() => {
-      // errors are handled in store
+    stopAgent(activeAgentId).catch((err) => {
+      console.error("[MainChat] Failed to stop agent:", err);
     });
   };
 
@@ -58,7 +63,7 @@ export function MainChat() {
           </button>
           <button
             onClick={handleStop}
-            disabled={!activeAgentId}
+            disabled={!isStoppable}
             className="px-2 py-1 rounded border border-[var(--border-color)] bg-[var(--bg-tertiary)] text-[11px] text-[var(--color-error)] hover:bg-[var(--bg-hover)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed no-drag"
           >
             Stop

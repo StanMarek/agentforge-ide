@@ -14,9 +14,11 @@ interface QuickResponseOption {
 interface QuickResponsesProps {
   options: QuickResponseOption[];
   onSelect: (message: string) => void;
+  /** Called when an approve-variant option is clicked (bypasses onSelect) */
+  onApprove?: () => void;
 }
 
-export function QuickResponses({ options, onSelect }: QuickResponsesProps) {
+export function QuickResponses({ options, onSelect, onApprove }: QuickResponsesProps) {
   if (options.length === 0) return null;
 
   return (
@@ -24,10 +26,14 @@ export function QuickResponses({ options, onSelect }: QuickResponsesProps) {
       {options.map((option) => (
         <button
           key={option.label}
-          onClick={() => onSelect(option.message)}
+          onClick={() =>
+            option.variant === "approve" && onApprove
+              ? onApprove()
+              : onSelect(option.message)
+          }
           className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
             option.variant === "approve"
-              ? "text-[var(--color-success)] bg-[var(--color-success-muted)] border border-[var(--color-success)]/30 hover:bg-[var(--color-success)]/20"
+              ? "text-[var(--color-success)] bg-[var(--color-success-muted)] border border-[rgba(90,154,80,0.3)] hover:bg-[rgba(90,154,80,0.2)]"
               : "text-[var(--text-secondary)] bg-[var(--bg-tertiary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           }`}
         >
@@ -43,8 +49,8 @@ export function getQuickResponseOptions(
   toolName?: string,
   toolInput?: Record<string, unknown>
 ): QuickResponseOption[] {
-  const command = toolInput?.command as string | undefined;
-  const filePath = toolInput?.file_path as string | undefined;
+  const command = typeof toolInput?.command === "string" ? toolInput.command : undefined;
+  const filePath = typeof toolInput?.file_path === "string" ? toolInput.file_path : undefined;
 
   const options: QuickResponseOption[] = [
     { label: "Yes, proceed", message: "yes", variant: "approve" },

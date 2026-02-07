@@ -128,7 +128,7 @@ interface AgentActions {
   clearAgentEvents: (agentId: AgentId) => void;
   /** Set view mode for a specific agent */
   setAgentViewMode: (agentId: AgentId, mode: ViewMode) => void;
-  /** Get view mode for a specific agent (defaults to terminal) */
+  /** Get view mode for a specific agent (defaults to chat) */
   getAgentViewMode: (agentId: AgentId) => ViewMode;
   /** Set active agent for v3 thread view */
   setActiveAgentId: (agentId: AgentId | null) => void;
@@ -178,7 +178,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   initializationFailed: false,
   agentEvents: new Map(),
   pendingPermissions: new Map(),
-  agentViewModes: new Map(), // Per-agent view mode, defaults to terminal
+  agentViewModes: new Map(), // Per-agent view mode, defaults to chat
   sentMessages: new Map(),
   activeAgentId: null,
 
@@ -710,7 +710,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     const { agents } = get();
     return Array.from(agents.values()).filter(
       (a) =>
-        a.status === "working" || a.status === "running" || a.status === "busy"
+        a.status === "working" || a.status === "running" || a.status === "busy" || a.status === "starting"
     );
   },
 
