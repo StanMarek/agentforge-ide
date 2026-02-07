@@ -62,7 +62,7 @@ This requires:
 > - [ ] Remove xterm.js dependencies
 
 Change to:
-- [ ] Add feature flag for terminal vs chat mode
+- [x] Add view mode toggle for terminal vs chat mode
 - [ ] Keep xterm.js as fallback during transition
 - [ ] Remove xterm.js only after 2+ weeks of stable chat usage
 
@@ -681,20 +681,21 @@ src/components/orchestrator/        # Enhanced orchestrator components
 - `src/types/events.ts` - TypeScript event type definitions
 - `src/stores/agentStore.ts` - Event listeners for `agent:event`, `agent:status-changed`
 
-### Phase 2: Chat UI
-- [ ] Define `Message` and `ContentBlock` types
-- [ ] Update Zustand store for messages
-- [ ] Update `AgentStatus` types and `agentStatus` helpers for waiting/completed
-- [ ] Create `ChatPanel` component
-- [ ] Create `MessageList` and `MessageBubble`
-- [ ] Create `ToolUseCard` with status
-- [ ] Create `CodeBlock` with syntax highlighting
-- [ ] Create `ChatInput` component
-- [ ] Create `InputRequestBanner` for attention
-- [ ] **(NEW) Create `PermissionCard` component** (approve/deny with command details)
-- [ ] **(NEW) Create `QuickResponses` component** (context-aware quick response buttons)
-- [ ] **(NEW) Implement permission event detection** (based on Phase 0 findings)
-- [ ] Add feature flag toggle in settings UI
+### Phase 2: Chat UI — COMPLETED 2026-02-07
+- [x] Define `Message` and `ContentBlock` types
+- [x] Update Zustand store for messages
+- [x] Update `AgentStatus` types and `agentStatus` helpers for waiting/completed
+- [x] Create `ChatPanel` component
+- [x] Create `MessageList` and `MessageBubble`
+- [x] Create `ToolUseCard` with status
+- [x] Create `CodeBlock` with syntax highlighting (prismjs)
+- [x] Create `ChatInput` component
+- [x] Create `InputRequestBanner` for attention
+- [x] **(NEW) Create `PermissionCard` component** (approve/deny with command details)
+- [x] **(NEW) Create `QuickResponses` component** (context-aware quick response buttons)
+- [x] **(NEW) Implement permission event detection** (based on Phase 0 findings)
+- [x] Add view mode toggle in AgentPanel header (chat/terminal)
+- [x] Export chat components from main components index
 - [ ] ~~Remove xterm.js dependencies~~ (`xterm`, `@xterm/addon-fit`, `@xterm/addon-webgl`) → Defer until stable
 - [ ] Test: full chat interaction including permission prompts
 
