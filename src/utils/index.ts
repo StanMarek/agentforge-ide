@@ -9,3 +9,12 @@ export { convertEventsToMessages } from "./eventConverter";
 
 export { getToolStyle, getToolStatusStyle } from "./toolStyles";
 export type { ToolStyleInfo, StatusBadgeStyle } from "./toolStyles";
+
+export {
+  FILE_STATUS_STYLES,
+  inferFileStatus,
+  getFileName,
+  getFileDir,
+  parseDiff,
+} from "./gitHelpers";
+export type { FileStatusStyle, DiffLine } from "./gitHelpers";
