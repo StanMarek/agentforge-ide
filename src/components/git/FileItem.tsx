@@ -70,7 +70,7 @@ export function FileItem({
             className="w-[20px] h-[20px] flex items-center justify-center rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--color-warning)] hover:bg-[var(--bg-tertiary)]"
             onClick={(e) => {
               e.stopPropagation();
-              onUnstage(filePath);
+              Promise.resolve(onUnstage(filePath)).catch(() => {});
             }}
             title="Unstage"
           >
@@ -82,7 +82,7 @@ export function FileItem({
             className="w-[20px] h-[20px] flex items-center justify-center rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--color-success)] hover:bg-[var(--bg-tertiary)]"
             onClick={(e) => {
               e.stopPropagation();
-              onStage(filePath);
+              Promise.resolve(onStage(filePath)).catch(() => {});
             }}
             title="Stage"
           >

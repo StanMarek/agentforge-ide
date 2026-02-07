@@ -75,7 +75,7 @@ export function ChangeSection({
             className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-secondary)] opacity-0 group-hover:opacity-100 transition-opacity"
             onClick={(e) => {
               e.stopPropagation();
-              onBulkAction();
+              Promise.resolve(onBulkAction()).catch(() => {});
             }}
           >
             {bulkActionLabel}

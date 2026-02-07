@@ -32,10 +32,3 @@ export type FileStatus = "added" | "modified" | "deleted" | "renamed" | "untrack
 
 /** Which section a file belongs to */
 export type FileSection = "staged" | "unstaged" | "untracked";
-
-/** A file entry for display in the changes list */
-export interface FileEntry {
-  path: string;
-  status: FileStatus;
-  section: FileSection;
-}

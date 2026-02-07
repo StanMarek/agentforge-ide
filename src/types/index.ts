@@ -55,5 +55,4 @@ export type {
   WorktreeInfo,
   FileStatus,
   FileSection,
-  FileEntry,
 } from "./git";

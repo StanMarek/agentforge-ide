@@ -177,9 +177,11 @@ impl GitManager {
             .output()
             .await?;
 
-        if unstaged.status.success() {
-            parse_numstat(&String::from_utf8_lossy(&unstaged.stdout), &mut stats);
+        if !unstaged.status.success() {
+            let stderr = String::from_utf8_lossy(&unstaged.stderr);
+            return Err(GitError::GitError(format!("git diff --numstat failed: {stderr}")));
         }
+        parse_numstat(&String::from_utf8_lossy(&unstaged.stdout), &mut stats);
 
         // Staged changes: git diff --cached --numstat
         let staged = Command::new("git")
@@ -190,9 +192,11 @@ impl GitManager {
             .output()
             .await?;
 
-        if staged.status.success() {
-            parse_numstat(&String::from_utf8_lossy(&staged.stdout), &mut stats);
+        if !staged.status.success() {
+            let stderr = String::from_utf8_lossy(&staged.stderr);
+            return Err(GitError::GitError(format!("git diff --cached --numstat failed: {stderr}")));
         }
+        parse_numstat(&String::from_utf8_lossy(&staged.stdout), &mut stats);
 
         Ok(stats)
     }
