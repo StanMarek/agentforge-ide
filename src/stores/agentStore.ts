@@ -649,7 +649,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   },
 
   getAgentViewMode: (agentId) => {
-    return get().agentViewModes.get(agentId) ?? "terminal";
+    return get().agentViewModes.get(agentId) ?? "chat";
   },
 
   getAgentsWaitingForPermission: () => {
