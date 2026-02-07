@@ -67,7 +67,7 @@ export function CommitForm() {
         >
           {isCommitting
             ? "Committing..."
-            : `Commit${hasStagedFiles ? ` (${status!.staged.length} file${status!.staged.length > 1 ? "s" : ""})` : ""}`}
+            : `Commit${hasStagedFiles ? ` (${status?.staged.length ?? 0} file${(status?.staged.length ?? 0) > 1 ? "s" : ""})` : ""}`}
         </button>
       </div>
       {hasStagedFiles && (
