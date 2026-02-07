@@ -3,14 +3,16 @@
  *
  * Displays an agent chat panel with a header showing:
  * - Status indicator (colored dot based on agent status)
- * - Agent name
- * - Stop button (visible when running/busy/starting)
+ * - Agent name + status label
+ * - Stop button (visible text button when running)
  * - Close button (removes from grid, keeps in sidebar)
+ *
+ * Uses v3 warm muted palette.
  */
 
 import { useAgentStore } from "../stores/agentStore";
 import { ChatPanel } from "./chat";
-import { getStatusProps, getStatusText } from "../utils/agentStatus";
+import { getStatusProps, getStatusText, getStatusLabel } from "../utils/agentStatus";
 import type { AgentId } from "../types/agent";
 
 export interface AgentPanelProps {
@@ -32,11 +34,11 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
 
   if (!agent) {
     return (
-      <div className={`flex flex-col h-full bg-[#1a1b26] ${className}`}>
-        <div className="flex items-center justify-between px-3 py-2 bg-[#24283b] border-b border-[#3b4261]">
-          <span className="text-[#565f89] text-sm">Agent not found</span>
+      <div className={`flex flex-col h-full bg-[#161616] ${className}`}>
+        <div className="flex items-center justify-between px-3 py-2 bg-[#1c1c1c] border-b border-[#303030]">
+          <span className="text-[#606060] text-sm">Agent not found</span>
         </div>
-        <div className="flex-1 flex items-center justify-center text-[#565f89]">
+        <div className="flex-1 flex items-center justify-center text-[#606060]">
           <p>Agent data unavailable</p>
         </div>
       </div>
@@ -45,7 +47,8 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
 
   const statusProps = getStatusProps(agent.status);
   const statusText = getStatusText(agent.status);
-  const isStoppable = statusText === "running" || statusText === "busy" || statusText === "starting";
+  const statusLabel = getStatusLabel(agent.status);
+  const isStoppable = statusText === "running" || statusText === "busy" || statusText === "starting" || statusText === "working";
 
   const handleStop = () => {
     stopAgent(agentId);
@@ -57,9 +60,9 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
   };
 
   return (
-    <div className={`flex flex-col h-full bg-[#1a1b26] ${className}`}>
+    <div className={`flex flex-col h-full bg-[#161616] ${className}`}>
       {/* Header bar */}
-      <div className="flex items-center justify-between px-3 py-2 bg-[#24283b] border-b border-[#3b4261] shrink-0">
+      <div className="flex items-center justify-between px-3 py-2 bg-[#1c1c1c] border-b border-[#303030] shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           {/* Status indicator */}
           <div
@@ -69,44 +72,42 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
               boxShadow: statusProps.glow ? `0 0 6px ${statusProps.color}` : undefined,
               animation: statusProps.pulse ? "pulse 2s ease-in-out infinite" : undefined,
             }}
-            title={statusText}
           />
           {/* Agent name */}
-          <span className="text-[#c0caf5] text-sm font-medium truncate">
+          <span className="text-[#e0e0e0] text-sm font-medium truncate">
             {agent.name}
+          </span>
+          {/* Status label */}
+          <span
+            className="text-[11px] shrink-0"
+            style={{ color: statusProps.color }}
+          >
+            {statusLabel}
           </span>
         </div>
 
         {/* Action buttons */}
-        <div className="flex items-center gap-1 shrink-0">
-          {/* Stop button */}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Stop button - visible text button */}
           {isStoppable && (
             <button
               onClick={handleStop}
-              className="p-1 rounded hover:bg-[#3b4261] text-[#a9b1d6] hover:text-[#f7768e] transition-colors"
-              title="Stop agent"
+              className="px-2.5 py-1 rounded text-xs font-medium text-[#c06060] hover:bg-[#c06060]/10 transition-colors"
             >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 16 16"
-                fill="currentColor"
-                className="w-4 h-4"
-              >
-                <rect x="3" y="3" width="10" height="10" rx="1" />
-              </svg>
+              Stop
             </button>
           )}
           {/* Close button */}
           <button
             onClick={handleClose}
-            className="p-1 rounded hover:bg-[#3b4261] text-[#a9b1d6] hover:text-[#c0caf5] transition-colors"
+            className="p-1 rounded hover:bg-[#2a2a2a] text-[#606060] hover:text-[#a0a0a0] transition-colors"
             title="Remove from grid"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 16 16"
               fill="currentColor"
-              className="w-4 h-4"
+              className="w-3.5 h-3.5"
             >
               <path d="M4.28 3.22a.75.75 0 0 0-1.06 1.06L6.94 8l-3.72 3.72a.75.75 0 1 0 1.06 1.06L8 9.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L9.06 8l3.72-3.72a.75.75 0 0 0-1.06-1.06L8 6.94 4.28 3.22Z" />
             </svg>

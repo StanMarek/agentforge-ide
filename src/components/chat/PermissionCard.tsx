@@ -2,7 +2,7 @@
  * PermissionCard - Permission request card with approve/deny actions.
  *
  * Displays tool details and allows the user to approve or deny
- * permission for the agent to execute a tool.
+ * permission for the agent to execute a tool. Uses v3 warm muted palette.
  */
 
 import type { PermissionDenial } from "../../types/events";
@@ -24,14 +24,14 @@ export function PermissionCard({
   const filePath = denial.tool_input.file_path as string | undefined;
 
   return (
-    <div className="rounded-lg border-2 border-[#e0af68] overflow-hidden my-3 bg-[#1a1b26]">
+    <div className="rounded-lg border-2 border-[#c9775a] overflow-hidden my-3 bg-[#161616]">
       {/* Header */}
-      <div className="bg-[#e0af68]/10 px-4 py-3 border-b border-[#e0af68]/30">
+      <div className="bg-[#c9775a]/10 px-4 py-3 border-b border-[#c9775a]/30">
         <div className="flex items-center gap-2">
           <span>🔐</span>
-          <span className="text-[#e0af68] font-medium">Permission Required</span>
+          <span className="text-[#c9775a] font-medium">Permission Required</span>
         </div>
-        <p className="text-[#a9b1d6] text-sm mt-1">
+        <p className="text-[#a0a0a0] text-sm mt-1">
           Allow {denial.tool_name} operation?
         </p>
       </div>
@@ -39,7 +39,12 @@ export function PermissionCard({
       {/* Details */}
       <div className="px-4 py-3 space-y-2">
         <div className="flex items-center gap-2">
-          <span>{toolStyle.icon}</span>
+          <span
+            className="w-5 h-5 rounded flex items-center justify-center text-xs font-semibold text-white"
+            style={{ backgroundColor: toolStyle.color }}
+          >
+            {toolStyle.icon}
+          </span>
           <span
             className="text-sm font-medium"
             style={{ color: toolStyle.color }}
@@ -49,29 +54,29 @@ export function PermissionCard({
         </div>
 
         {command && (
-          <div className="bg-[#24283b] rounded p-2 font-mono text-xs text-[#a9b1d6] overflow-x-auto">
+          <div className="bg-[#1c1c1c] rounded p-2 font-mono text-xs text-[#a0a0a0] overflow-x-auto">
             {command}
           </div>
         )}
 
         {filePath && (
-          <div className="text-xs text-[#565f89]">
-            Path: <span className="text-[#a9b1d6]">{filePath}</span>
+          <div className="text-xs text-[#606060]">
+            Path: <span className="text-[#a0a0a0]">{filePath}</span>
           </div>
         )}
       </div>
 
       {/* Actions */}
-      <div className="px-4 py-3 border-t border-[#3b4261] flex gap-2 justify-end">
+      <div className="px-4 py-3 border-t border-[#303030] flex gap-2 justify-end">
         <button
           onClick={onDeny}
-          className="px-4 py-2 rounded bg-[#24283b] text-[#a9b1d6] text-sm hover:bg-[#3b4261] transition-colors"
+          className="px-4 py-2 rounded bg-[#1c1c1c] text-[#a0a0a0] text-sm hover:bg-[#2a2a2a] transition-colors"
         >
           Deny
         </button>
         <button
           onClick={onApprove}
-          className="px-4 py-2 rounded bg-[#9ece6a] text-[#1a1b26] text-sm font-medium hover:bg-[#9ece6a]/90 transition-colors"
+          className="px-4 py-2 rounded bg-[#5a9a50] text-white text-sm font-medium hover:bg-[#5a9a50]/90 transition-colors"
         >
           Approve
         </button>

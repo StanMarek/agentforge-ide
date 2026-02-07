@@ -2,7 +2,7 @@
  * ChatInput - Text input for sending messages to an agent.
  *
  * Features auto-resize textarea and keyboard shortcuts (Enter to send,
- * Shift+Enter for newline).
+ * Shift+Enter for newline). Uses v3 warm muted palette.
  */
 
 import { useState, useRef, useCallback } from "react";
@@ -48,7 +48,7 @@ export function ChatInput({
   };
 
   return (
-    <div className="border-t border-[#3b4261] p-3 bg-[#1a1b26]">
+    <div className="border-t border-[#303030] p-3 bg-[#1c1c1c]">
       <div className="flex gap-2 items-end">
         <textarea
           ref={textareaRef}
@@ -58,12 +58,12 @@ export function ChatInput({
           disabled={disabled}
           placeholder={placeholder}
           rows={1}
-          className="flex-1 bg-[#24283b] border border-[#3b4261] rounded-lg px-3 py-2 text-[#c0caf5] text-sm resize-none focus:outline-none focus:border-[#7aa2f7] disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex-1 bg-[#242424] border border-[#303030] rounded-lg px-3 py-2 text-[#e0e0e0] text-sm resize-none focus:outline-none focus:border-[#c9775a] disabled:opacity-50 disabled:cursor-not-allowed"
         />
         <button
           onClick={handleSubmit}
           disabled={disabled || !value.trim()}
-          className="px-4 py-2 bg-[#7aa2f7] text-[#1a1b26] rounded-lg text-sm font-medium hover:bg-[#7aa2f7]/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="px-4 py-2 bg-[#c9775a] text-white rounded-lg text-sm font-medium hover:bg-[#c9775a]/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           Send
         </button>

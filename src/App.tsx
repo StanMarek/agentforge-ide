@@ -6,6 +6,7 @@
  * - Main area: AgentTerminalGrid (dynamic terminal grid)
  *
  * Uses react-resizable-panels for smooth resizing with localStorage persistence.
+ * Uses v3 warm muted palette.
  */
 
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
@@ -24,28 +25,28 @@ function App() {
   const clearError = useAgentStore((state) => state.clearError);
 
   return (
-    <main className="h-screen w-screen bg-[#0f0f14] overflow-hidden">
+    <main className="h-screen w-screen bg-[#161616] overflow-hidden">
       {/* Error toast */}
       {lastError && (
-        <div className="fixed top-4 right-4 z-50 max-w-sm bg-[#1a1b26] border border-[#f7768e] rounded-lg shadow-lg overflow-hidden">
+        <div className="fixed top-4 right-4 z-50 max-w-sm bg-[#1c1c1c] border border-[#c06060] rounded-lg shadow-lg overflow-hidden">
           <div className="flex items-start gap-3 p-3">
             <div className="shrink-0 mt-0.5">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 16 16"
-                fill="#f7768e"
+                fill="#c06060"
                 className="w-4 h-4"
               >
                 <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm-.75 3.75a.75.75 0 0 1 1.5 0v3.5a.75.75 0 0 1-1.5 0v-3.5zm.75 7a1 1 0 1 1 0-2 1 1 0 0 1 0 2z" />
               </svg>
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-[#f7768e]">Error</p>
-              <p className="text-xs text-[#a9b1d6] mt-1 break-words">{lastError}</p>
+              <p className="text-sm font-medium text-[#c06060]">Error</p>
+              <p className="text-xs text-[#a0a0a0] mt-1 break-words">{lastError}</p>
             </div>
             <button
               onClick={clearError}
-              className="shrink-0 p-1 rounded hover:bg-[#3b4261] text-[#565f89] hover:text-[#c0caf5] transition-colors"
+              className="shrink-0 p-1 rounded hover:bg-[#2a2a2a] text-[#606060] hover:text-[#a0a0a0] transition-colors"
               aria-label="Dismiss error"
             >
               <svg

@@ -2,6 +2,7 @@
  * CodeBlock - Code display component.
  *
  * Displays code in a monospace font with basic styling.
+ * Uses v3 warm muted palette.
  */
 
 interface CodeBlockProps {
@@ -16,10 +17,10 @@ export function CodeBlock({
 }: CodeBlockProps) {
   return (
     <div
-      className="rounded overflow-auto bg-[#1a1b26] p-3"
+      className="rounded overflow-auto bg-[#161616] p-3"
       style={{ maxHeight }}
     >
-      <pre className="text-xs text-[#a9b1d6] font-mono whitespace-pre-wrap m-0">
+      <pre className="text-xs text-[#a0a0a0] font-mono whitespace-pre-wrap m-0">
         {code}
       </pre>
     </div>

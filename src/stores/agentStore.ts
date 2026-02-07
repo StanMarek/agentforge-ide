@@ -72,6 +72,8 @@ interface AgentState {
   pendingPermissions: Map<AgentId, PermissionDenial[]>;
   /** Map of agent ID to view mode (per-agent toggle) */
   agentViewModes: Map<AgentId, ViewMode>;
+  /** Map of agent ID to sent user messages (for chat display) */
+  sentMessages: Map<AgentId, { text: string; timestamp: number }[]>;
 }
 
 /** Agent store actions */
@@ -158,6 +160,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   agentEvents: new Map(),
   pendingPermissions: new Map(),
   agentViewModes: new Map(), // Per-agent view mode, defaults to terminal
+  sentMessages: new Map(),
 
   setupEventListeners: async () => {
     const state = get();
@@ -489,6 +492,21 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   sendInput: async (agentId, input) => {
     console.log(`[sendInput] Sending to ${agentId}:`, input);
+
+    // Track user messages for chat display (skip permission responses)
+    const trimmed = input.trim().toLowerCase();
+    if (trimmed !== "yes" && trimmed !== "no") {
+      set((state) => {
+        const newSentMessages = new Map(state.sentMessages);
+        const existing = newSentMessages.get(agentId) ?? [];
+        newSentMessages.set(agentId, [
+          ...existing,
+          { text: input, timestamp: Date.now() },
+        ]);
+        return { sentMessages: newSentMessages };
+      });
+    }
+
     try {
       await invoke("send_agent_input", { id: agentId, input });
       console.log(`[sendInput] Success for ${agentId}`);

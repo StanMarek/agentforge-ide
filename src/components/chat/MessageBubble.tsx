@@ -15,7 +15,7 @@ interface MessageBubbleProps {
 function renderContent(content: MessageContent, key: string) {
   if (content.type === "text") {
     return (
-      <div key={key} className="text-[#c0caf5] text-sm whitespace-pre-wrap">
+      <div key={key} className="text-[#e0e0e0] text-sm whitespace-pre-wrap">
         {content.text}
       </div>
     );
@@ -33,19 +33,30 @@ export function MessageBubble({ message }: MessageBubbleProps) {
 
   return (
     <div className={`flex gap-3 ${isAssistant ? "" : "flex-row-reverse"}`}>
-      {/* Avatar */}
+      {/* Avatar — rounded square, 26px, solid bg with letter */}
       <div
-        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-          isAssistant ? "bg-[#bb9af7]/20" : "bg-[#7aa2f7]/20"
-        }`}
+        className="w-[26px] h-[26px] rounded flex items-center justify-center shrink-0"
+        style={{ backgroundColor: isAssistant ? "#c9775a" : "#5090c0" }}
       >
-        <span className="text-sm">{isAssistant ? "🤖" : "👤"}</span>
+        <span className="text-xs font-semibold text-white">
+          {isAssistant ? "C" : "U"}
+        </span>
       </div>
 
       {/* Content */}
       <div className={`flex-1 max-w-[85%] ${isAssistant ? "" : "text-right"}`}>
-        {message.content.map((block, idx) =>
-          renderContent(block, `${message.id}-${idx}`)
+        {isAssistant ? (
+          <div className="bg-[#242424] border border-[#303030] rounded-lg px-3 py-2">
+            {message.content.map((block, idx) =>
+              renderContent(block, `${message.id}-${idx}`)
+            )}
+          </div>
+        ) : (
+          <div className="inline-block bg-[#1e3a50] rounded-lg px-3 py-2">
+            {message.content.map((block, idx) =>
+              renderContent(block, `${message.id}-${idx}`)
+            )}
+          </div>
         )}
       </div>
     </div>

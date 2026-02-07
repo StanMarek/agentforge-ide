@@ -2,12 +2,14 @@
  * ChatPanel - Main chat interface container.
  *
  * Displays messages, permission requests, and input for an agent.
+ * Uses v3 warm muted palette.
  */
 
 import { Component, type ReactNode } from "react";
 import type { AgentId } from "../../types/agent";
 import { useAgentStore } from "../../stores/agentStore";
 import { useAgentMessages } from "../../hooks/useAgentMessages";
+import { getStatusText } from "../../utils/agentStatus";
 import { ChatInput } from "./ChatInput";
 import { MessageList } from "./MessageList";
 import { InputRequestBanner } from "./InputRequestBanner";
@@ -36,11 +38,11 @@ class ChatErrorBoundary extends Component<
     if (this.state.hasError) {
       return (
         <div className="flex-1 flex flex-col items-center justify-center p-4 text-center">
-          <p className="text-[#f7768e] font-medium mb-2">Chat Error</p>
-          <p className="text-[#565f89] text-sm mb-4">
+          <p className="text-[#c06060] font-medium mb-2">Chat Error</p>
+          <p className="text-[#606060] text-sm mb-4">
             {this.state.error?.message ?? "Unknown error"}
           </p>
-          <pre className="text-xs text-[#565f89] bg-[#24283b] p-2 rounded max-w-full overflow-auto">
+          <pre className="text-xs text-[#606060] bg-[#1c1c1c] p-2 rounded max-w-full overflow-auto">
             {this.state.error?.stack?.slice(0, 500)}
           </pre>
         </div>
@@ -68,20 +70,40 @@ function ChatPanelContent({ agentId }: ChatPanelProps) {
   const isWaitingForPermission = agent?.status === "waiting_for_permission";
   const firstDenial = pendingPermissions[0];
 
+  // Determine if agent is actively working
+  const statusText = agent ? getStatusText(agent.status) : "stopped";
+  const isWorking = statusText === "running" || statusText === "busy" || statusText === "working" || statusText === "starting";
+
   const handleSend = (message: string) => {
     sendInput(agentId, message);
   };
 
   const handleApprove = () => {
-    sendInput(agentId, "yes");
+    // In JSON stream mode, the `result` event with permission_denials ends Claude's turn.
+    // Sending just "yes" starts a new turn where Claude doesn't know what to retry.
+    // Instead, send an explicit message with the denied tool details so Claude retries it.
+    if (firstDenial) {
+      const toolName = firstDenial.tool_name;
+      const input = firstDenial.tool_input;
+      const filePath = input.file_path as string | undefined;
+      const command = input.command as string | undefined;
+      const detail = filePath ? ` on "${filePath}"` : command ? ` with command "${command}"` : "";
+      sendInput(agentId, `I approve. Please proceed with the ${toolName} tool call${detail}. You have permission.`);
+    } else {
+      sendInput(agentId, "I approve. Please proceed with the tool call. You have permission.");
+    }
   };
 
   const handleDeny = () => {
-    sendInput(agentId, "no");
+    if (firstDenial) {
+      sendInput(agentId, `I do not approve the ${firstDenial.tool_name} tool call. Please find an alternative approach.`);
+    } else {
+      sendInput(agentId, "I do not approve. Please find an alternative approach.");
+    }
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#1a1b26]">
+    <div className="flex flex-col h-full bg-[#161616]">
       {/* Input request banner */}
       {isWaitingForPermission && (
         <InputRequestBanner
@@ -94,7 +116,7 @@ function ChatPanelContent({ agentId }: ChatPanelProps) {
       )}
 
       {/* Messages */}
-      <MessageList messages={messages} />
+      <MessageList messages={messages} isWorking={isWorking} />
 
       {/* Permission card (if waiting) */}
       {isWaitingForPermission && firstDenial && (
