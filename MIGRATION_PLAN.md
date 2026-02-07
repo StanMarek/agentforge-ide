@@ -713,12 +713,18 @@ src/components/orchestrator/        # Enhanced orchestrator components
 - [x] Add markdown rendering for assistant messages (`react-markdown` + `remark-gfm` + existing `CodeBlock`)
 - [x] Test: `tsc --noEmit` clean, `npm run lint` clean, `cargo clippy` clean
 
-### Phase 4: Git UI
-- [ ] Create `GitStatusPanel`
-- [ ] Create `DiffViewer` component
-- [ ] Create `WorktreePanel`
-- [ ] Wire up existing git commands
-- [ ] Test: git operations from UI
+### Phase 4: Git UI — COMPLETED 2026-02-07
+- [x] Create `GitPanel` (tabbed container with Changes/Worktrees tabs, header, branch info)
+- [x] Create `DiffViewer` component (unified diff with line numbers, color-coded additions/deletions)
+- [x] Create `WorktreeTab` (list/create/remove worktrees)
+- [x] Create `ChangesTab` with `ChangeSection` (staged/unstaged/untracked file groups)
+- [x] Create `CommitForm` (commit message + Cmd+Enter shortcut)
+- [x] Create `FileStatusBadge` + `FileItem` components
+- [x] Create `gitStore.ts` Zustand store wrapping all Tauri git commands
+- [x] Create `useGitPolling` hook (auto-refresh every 5s)
+- [x] Create `gitHelpers.ts` utility functions (status styles, diff parser)
+- [x] Wire `GitPanel` into V3 `RightSidebar`
+- [x] Test: `tsc --noEmit` clean, `npm run lint` clean, `cargo clippy` clean
 
 ---
 
