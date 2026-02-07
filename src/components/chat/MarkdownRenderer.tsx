@@ -42,22 +42,21 @@ interface MarkdownRendererProps {
   content: string;
 }
 
+/** Flag set by pre() to signal that code() is rendering a block-level element. */
+let insidePre = false;
+
 const components: Components = {
-  // Fenced code blocks → existing CodeBlock with Prism highlighting
-  code({ className, children, ...props }) {
+  code({ className, children }) {
     const match = /language-(\w+)/.exec(className || "");
     const code = String(children).replace(/\n$/, "");
 
-    // Block code (has language class or is inside <pre>)
+    // Block code with language
     if (match) {
       return <CodeBlock code={code} language={match[1]} maxHeight="300px" />;
     }
 
-    // Check if this is a block code (inside pre) without language
-    const isBlock =
-      props.node?.position &&
-      code.includes("\n");
-    if (isBlock) {
+    // Block code without language (fenced block detected via pre parent)
+    if (insidePre) {
       return <CodeBlock code={code} maxHeight="300px" />;
     }
 
@@ -69,9 +68,13 @@ const components: Components = {
     );
   },
 
-  // Don't wrap code blocks in <pre> since CodeBlock handles that
+  // Fenced code blocks are wrapped in <pre><code>. Set flag so code()
+  // can distinguish block from inline, then render children directly.
   pre({ children }) {
-    return <>{children}</>;
+    insidePre = true;
+    const result = <>{children}</>;
+    insidePre = false;
+    return result;
   },
 
   // Paragraphs

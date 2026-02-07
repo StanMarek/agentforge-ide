@@ -168,6 +168,8 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
     spawnAgent(name, {
       working_dir: formData.workingDir || ".",
       model: formData.model,
+    }).catch((err) => {
+      console.error("[OrchestratorPanel] Failed to spawn agent:", err);
     });
     setShowForm(false);
     setFormData({ name: "", model: "sonnet", workingDir: "." });

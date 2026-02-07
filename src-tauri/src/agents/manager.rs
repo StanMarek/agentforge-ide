@@ -462,6 +462,10 @@ impl AgentManager {
             })
             .map_err(|e| AgentError::PtyError(e.to_string()))?;
 
+        if config.dangerously_skip_permissions {
+            tracing::warn!(agent_id = %id, "Spawning terminal agent with --dangerously-skip-permissions");
+        }
+
         // Build Claude Code command for terminal mode (no JSON flags)
         let cmd = Self::build_terminal_command(&config);
 
