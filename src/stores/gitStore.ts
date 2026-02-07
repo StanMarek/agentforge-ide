@@ -68,11 +68,14 @@ export const useGitStore = create<GitStore>((set, get) => ({
   refreshStatus: async () => {
     const { repoPath } = get();
     if (!repoPath) return;
-    set({ loading: true, lastError: null });
+    set({ loading: true });
     try {
       const [status, diffStats] = await Promise.all([
         invoke<GitStatus>("git_status", { path: repoPath }),
-        invoke<Record<string, FileDiffStat>>("git_diff_stats", { path: repoPath }).catch(() => ({})),
+        invoke<Record<string, FileDiffStat>>("git_diff_stats", { path: repoPath }).catch((err) => {
+          console.warn("git_diff_stats failed:", err);
+          return {};
+        }),
       ]);
       const allFiles = new Set([
         ...status.staged,
@@ -138,30 +141,33 @@ export const useGitStore = create<GitStore>((set, get) => ({
   stageAll: async () => {
     const { repoPath, status } = get();
     if (!repoPath || !status) return;
-    try {
-      const files = [...status.unstaged, ...status.untracked];
-      await Promise.allSettled(
-        files.map((file) => invoke("git_stage", { path: repoPath, file_path: file }))
-      );
-      await get().refreshStatus();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      set({ lastError: msg });
+    const files = [...status.unstaged, ...status.untracked];
+    const results = await Promise.allSettled(
+      files.map((file) => invoke("git_stage", { path: repoPath, file_path: file }))
+    );
+    const failures = results
+      .map((r, i) => (r.status === "rejected" ? files[i] : null))
+      .filter(Boolean);
+    if (failures.length > 0) {
+      set({ lastError: `Failed to stage ${failures.length} file(s): ${failures.join(", ")}` });
     }
+    await get().refreshStatus();
   },
 
   unstageAll: async () => {
     const { repoPath, status } = get();
     if (!repoPath || !status) return;
-    try {
-      await Promise.allSettled(
-        status.staged.map((file) => invoke("git_unstage", { path: repoPath, file_path: file }))
-      );
-      await get().refreshStatus();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      set({ lastError: msg });
+    const files = status.staged;
+    const results = await Promise.allSettled(
+      files.map((file) => invoke("git_unstage", { path: repoPath, file_path: file }))
+    );
+    const failures = results
+      .map((r, i) => (r.status === "rejected" ? files[i] : null))
+      .filter(Boolean);
+    if (failures.length > 0) {
+      set({ lastError: `Failed to unstage ${failures.length} file(s): ${failures.join(", ")}` });
     }
+    await get().refreshStatus();
   },
 
   commit: async (message) => {

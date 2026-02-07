@@ -15,6 +15,8 @@ export function WorktreeTab() {
   const createWorktree = useGitStore((s) => s.createWorktree);
   const removeWorktree = useGitStore((s) => s.removeWorktree);
   const repoPath = useGitStore((s) => s.repoPath);
+  const lastError = useGitStore((s) => s.lastError);
+  const clearError = useGitStore((s) => s.clearError);
 
   const [showForm, setShowForm] = useState(false);
   const [branch, setBranch] = useState("");
@@ -44,6 +46,12 @@ export function WorktreeTab() {
 
   return (
     <div className="flex-1 overflow-y-auto">
+      {lastError && (
+        <div className="mx-3 mt-2 px-2.5 py-1.5 rounded-[5px] bg-[rgba(192,96,96,0.1)] border border-[var(--color-error-muted)] text-[11px] text-[var(--color-error)] flex items-center justify-between">
+          <span className="truncate">{lastError}</span>
+          <button onClick={clearError} className="ml-2 flex-shrink-0 hover:opacity-70">&times;</button>
+        </div>
+      )}
       {worktrees.length === 0 ? (
         <div className="px-3 py-6 text-center text-[12px] text-[var(--text-muted)]">
           No worktrees found
@@ -81,7 +89,9 @@ export function WorktreeTab() {
               {!wt.is_main && (
                 <button
                   className="text-[10px] text-[var(--text-muted)] hover:text-[var(--color-error)] opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-                  onClick={() => removeWorktree(wt.path)}
+                  onClick={async () => {
+                    try { await removeWorktree(wt.path); } catch { /* error set in store */ }
+                  }}
                   title="Remove worktree"
                 >
                   Remove
