@@ -10,22 +10,7 @@
 
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
-
-/** Git repository status — mirrors Rust GitStatus */
-interface GitStatus {
-  branch: string | null;
-  is_clean: boolean;
-  staged: string[];
-  unstaged: string[];
-  untracked: string[];
-}
-
-/** Worktree information — mirrors Rust WorktreeInfo */
-interface WorktreeInfo {
-  path: string;
-  branch: string;
-  is_main: boolean;
-}
+import type { GitStatus, WorktreeInfo } from "../types/git";
 
 /** Active tab in the git panel */
 export type GitTab = "changes" | "worktrees";

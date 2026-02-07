@@ -6,8 +6,7 @@
  * matching the Tokyo Night warm muted theme.
  */
 
-/** File change status (duplicated from types/git.ts to avoid circular deps during parallel dev) */
-type FileStatus = "added" | "modified" | "deleted" | "renamed" | "untracked";
+import type { FileStatus } from "../types/git";
 
 /** Display properties for a file status */
 export interface FileStatusStyle {
