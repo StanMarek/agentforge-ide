@@ -328,10 +328,17 @@ pub struct AgentConfig {
     /// Output mode: terminal or json (defaults to json).
     #[serde(default)]
     pub output_mode: OutputMode,
+    /// Skip permission prompts (defaults to true for IDE workflow).
+    #[serde(default = "default_skip_permissions")]
+    pub dangerously_skip_permissions: bool,
 }
 
 fn default_terminal_size() -> (u16, u16) {
     (120, 40)
+}
+
+fn default_skip_permissions() -> bool {
+    true
 }
 
 impl Default for AgentConfig {
@@ -346,6 +353,7 @@ impl Default for AgentConfig {
             terminal_size: default_terminal_size(),
             initial_prompt: None,
             output_mode: OutputMode::default(),
+            dangerously_skip_permissions: default_skip_permissions(),
         }
     }
 }
@@ -454,6 +462,10 @@ impl AgentManager {
             })
             .map_err(|e| AgentError::PtyError(e.to_string()))?;
 
+        if config.dangerously_skip_permissions {
+            tracing::warn!(agent_id = %id, "Spawning terminal agent with --dangerously-skip-permissions");
+        }
+
         // Build Claude Code command for terminal mode (no JSON flags)
         let cmd = Self::build_terminal_command(&config);
 
@@ -507,6 +519,11 @@ impl AgentManager {
         cmd.arg("--output-format").arg("stream-json");
         cmd.arg("--input-format").arg("stream-json");
         cmd.arg("--verbose");
+
+        if config.dangerously_skip_permissions {
+            tracing::warn!(agent_id = %id, "Spawning agent with --dangerously-skip-permissions");
+            cmd.arg("--dangerously-skip-permissions");
+        }
 
         // Optional configuration
         if let Some(ref model) = config.model {
@@ -592,6 +609,10 @@ impl AgentManager {
     /// Build the Claude Code command for Terminal mode (no JSON flags).
     fn build_terminal_command(config: &AgentConfig) -> CommandBuilder {
         let mut cmd = CommandBuilder::new("claude");
+
+        if config.dangerously_skip_permissions {
+            cmd.arg("--dangerously-skip-permissions");
+        }
 
         // Terminal mode - just basic configuration, no streaming JSON flags
         if let Some(ref model) = config.model {

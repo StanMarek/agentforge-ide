@@ -12,6 +12,7 @@
 import { Component, type ReactNode } from "react";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
 import { useTauriEvents } from "./hooks/useTauriEvents";
+import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useAgentStore } from "./stores/agentStore";
 import { OrchestratorPanel } from "./components/OrchestratorPanel";
 import { AgentTerminalGrid } from "./components/AgentTerminalGrid";
@@ -61,6 +62,9 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, AppErrorBounda
 function App() {
   // Set up Tauri event listeners on mount
   useTauriEvents();
+
+  // Register global keyboard shortcuts
+  useKeyboardShortcuts();
 
   // Subscribe to agent store state
   const visibleAgentIds = useAgentStore((state) => state.visibleAgentIds);

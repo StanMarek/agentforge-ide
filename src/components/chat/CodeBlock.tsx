@@ -36,8 +36,8 @@ export function CodeBlock({
     if (lang) {
       try {
         return Prism.highlight(code, Prism.languages[lang], lang);
-      } catch {
-        // Fall back to unhighlighted rendering on malformed input
+      } catch (err) {
+        console.warn("[CodeBlock] Prism highlight failed for language:", lang, err);
         return null;
       }
     }

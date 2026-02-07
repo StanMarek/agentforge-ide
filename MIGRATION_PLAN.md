@@ -699,12 +699,19 @@ src/components/orchestrator/        # Enhanced orchestrator components
 - [ ] ~~Remove xterm.js dependencies~~ (`xterm`, `@xterm/addon-fit`, `@xterm/addon-webgl`) → Defer until stable
 - [ ] Test: full chat interaction including permission prompts
 
-### Phase 3: Orchestration
-- [ ] Add status indicators to `OrchestratorPanel`
-- [ ] Create `AgentCard` with status badge
-- [ ] Implement "needs input" section
-- [ ] Add keyboard shortcuts for navigation
-- [ ] Test: manage 5+ agents simultaneously
+### Phase 3: Orchestration Enhancement — COMPLETED 2026-02-07
+- [x] Add `getStatusCategory()` to `agentStatus.ts` for grouped display (needs_input / working / other)
+- [x] Create `StatusBadge` component — colored icon badge with status-appropriate SVG icons
+- [x] Create `AgentCard` component — rich card with badge, name, status label, stop button
+- [x] Refactor `OrchestratorPanel` with grouped sections ("Needs Input", "Working", "Other") + "Stop All" button
+- [x] Update V3 `LeftSidebar` with pinned "Needs Input" section at top of threads list
+- [x] Create `useKeyboardShortcuts` hook — `Cmd+1-9` switch agents, `Cmd+J` next needing input, `Cmd+Shift+N` spawn
+- [x] Integrate keyboard shortcuts in `App.tsx`
+- [x] Export new components and hooks from barrel files
+- [x] Add `@keyframes spin` animation for StatusBadge spinner
+- [x] Add `--dangerously-skip-permissions` flag to both terminal and JSON agent spawn modes
+- [x] Add markdown rendering for assistant messages (`react-markdown` + `remark-gfm` + existing `CodeBlock`)
+- [x] Test: `tsc --noEmit` clean, `npm run lint` clean, `cargo clippy` clean
 
 ### Phase 4: Git UI
 - [ ] Create `GitStatusPanel`

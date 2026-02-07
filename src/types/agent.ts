@@ -60,6 +60,8 @@ export interface AgentConfig {
   initial_prompt?: string;
   /** Output mode: "terminal" or "json" (defaults to "json") */
   output_mode?: OutputMode;
+  /** Skip permission prompts (defaults to true for IDE workflow) */
+  dangerously_skip_permissions?: boolean;
 }
 
 /** Agent info returned by list_agents command */
