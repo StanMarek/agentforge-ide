@@ -13,9 +13,11 @@ export function useKeyboardShortcuts() {
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      // Skip when focus is on form elements
-      const tag = (e.target as HTMLElement)?.tagName;
+      // Skip when focus is on form elements or editable regions
+      const target = e.target as HTMLElement;
+      const tag = target?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (target?.isContentEditable) return;
 
       // Skip key repeats
       if (e.repeat) return;
@@ -24,7 +26,10 @@ export function useKeyboardShortcuts() {
       if (!e.metaKey) return;
 
       const store = useAgentStore.getState();
-      const agentList = Array.from(store.agents.values());
+      // Sort by name for deterministic Cmd+1-9 ordering
+      const agentList = Array.from(store.agents.values()).sort((a, b) =>
+        a.name.localeCompare(b.name)
+      );
 
       // Cmd+Shift+N: spawn new agent
       if (e.shiftKey && e.key === "N") {
@@ -33,6 +38,8 @@ export function useKeyboardShortcuts() {
         store.spawnAgent(`Agent-${timestamp}`, {
           working_dir: ".",
           model: "sonnet",
+        }).catch((err) => {
+          console.error("[useKeyboardShortcuts] Failed to spawn agent:", err);
         });
         return;
       }
@@ -41,7 +48,15 @@ export function useKeyboardShortcuts() {
       if (!e.shiftKey && e.key === "j") {
         e.preventDefault();
         const waiting = store.getAgentsWaitingForPermission();
-        if (waiting.length === 0) return;
+        if (waiting.length === 0) {
+          lastWaitingIndexRef.current = -1;
+          return;
+        }
+
+        // Reset if index is past the end of the list
+        if (lastWaitingIndexRef.current >= waiting.length) {
+          lastWaitingIndexRef.current = -1;
+        }
 
         const nextIndex = (lastWaitingIndexRef.current + 1) % waiting.length;
         lastWaitingIndexRef.current = nextIndex;

@@ -142,16 +142,13 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
     workingDir: ".",
   });
 
-  const agentList = Array.from(agents.values());
-  const hasAgents = agentList.length > 0;
-
   // Group agents by status category
   const grouped = useMemo(() => {
     const needsInput: AgentInfo[] = [];
     const working: AgentInfo[] = [];
     const other: AgentInfo[] = [];
 
-    for (const agent of agentList) {
+    for (const agent of agents.values()) {
       const category = getStatusCategory(agent.status);
       if (category === "needs_input") needsInput.push(agent);
       else if (category === "working") working.push(agent);
@@ -159,7 +156,9 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
     }
 
     return { needsInput, working, other };
-  }, [agentList]);
+  }, [agents]);
+
+  const hasAgents = agents.size > 0;
 
   const runningCount = grouped.working.length + grouped.needsInput.length;
 
@@ -182,16 +181,16 @@ export function OrchestratorPanel({ className = "" }: OrchestratorPanelProps) {
   const handleStopAll = async () => {
     try {
       await stopAllAgents();
-    } catch {
-      // Error handled in store
+    } catch (err) {
+      console.error("[OrchestratorPanel] Failed to stop all agents:", err);
     }
   };
 
   const handleStopAgent = async (agentId: string) => {
     try {
       await stopAgent(agentId);
-    } catch {
-      // Error handled in store
+    } catch (err) {
+      console.error("[OrchestratorPanel] Failed to stop agent:", agentId, err);
     }
   };
 

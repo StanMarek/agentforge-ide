@@ -58,7 +58,7 @@ export function AgentCard({
           <span
             className="text-[10px]"
             style={{
-              color: canStop || statusText === "waiting_for_permission"
+              color: canStop
                 ? highlight ? "#c9775a" : "#a0a0a0"
                 : "#606060",
             }}

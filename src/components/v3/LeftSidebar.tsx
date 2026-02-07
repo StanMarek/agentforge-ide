@@ -21,10 +21,13 @@ export function LeftSidebar() {
     [agents, activeAgentId, sentMessages, agentEvents]
   );
 
-  // Split threads into waiting and other
+  // Split threads into waiting and other (single pass)
   const { waitingThreads, otherThreads } = useMemo(() => {
-    const waiting = threads.filter((t) => t.isWaitingForInput);
-    const other = threads.filter((t) => !t.isWaitingForInput);
+    const waiting: typeof threads = [];
+    const other: typeof threads = [];
+    for (const t of threads) {
+      (t.isWaitingForInput ? waiting : other).push(t);
+    }
     return { waitingThreads: waiting, otherThreads: other };
   }, [threads]);
 

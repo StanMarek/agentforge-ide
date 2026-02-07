@@ -5,10 +5,38 @@
  * and applies v3 warm muted palette styling to all markdown elements.
  */
 
+import { Component, type ErrorInfo, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
 import { CodeBlock } from "./CodeBlock";
+
+/** Error boundary that falls back to raw text when markdown rendering fails. */
+class MarkdownErrorBoundary extends Component<
+  { fallback: string; children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("[MarkdownRenderer] Render error:", error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="text-[13px] leading-[1.5] text-[var(--text-primary)] whitespace-pre-wrap">
+          {this.props.fallback}
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 interface MarkdownRendererProps {
   content: string;
@@ -150,10 +178,12 @@ const components: Components = {
 
 export function MarkdownRenderer({ content }: MarkdownRendererProps) {
   return (
-    <div className="text-[13px] leading-[1.6] text-[var(--text-primary)] markdown-content">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-        {content}
-      </ReactMarkdown>
-    </div>
+    <MarkdownErrorBoundary fallback={content}>
+      <div className="text-[13px] leading-[1.6] text-[var(--text-primary)] markdown-content">
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+          {content}
+        </ReactMarkdown>
+      </div>
+    </MarkdownErrorBoundary>
   );
 }

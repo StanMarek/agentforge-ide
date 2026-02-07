@@ -1,6 +1,9 @@
 import type { AgentStatus } from "../../types/agent";
 import { getStatusProps, getStatusText } from "../../utils/agentStatus";
 
+/** Statuses that show a spinner animation */
+const ANIMATED_STATUSES = new Set(["running", "busy", "working", "starting", "stopping"]);
+
 interface StatusBadgeProps {
   status: AgentStatus;
   size?: number;
@@ -11,31 +14,27 @@ function StatusIcon({ statusText, size }: { statusText: string; size: number }) 
   const iconSize = size * 0.55;
   const offset = (size - iconSize) / 2;
 
+  if (ANIMATED_STATUSES.has(statusText)) {
+    return (
+      <svg
+        x={offset}
+        y={offset}
+        width={iconSize}
+        height={iconSize}
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="white"
+        strokeWidth="2"
+        strokeLinecap="round"
+      >
+        <path d="M8 2a6 6 0 0 1 6 6" />
+        <path d="M8 14a6 6 0 0 1-6-6" />
+      </svg>
+    );
+  }
+
   switch (statusText) {
-    case "running":
-    case "busy":
-    case "working":
-    case "starting":
-    case "stopping":
-      // Spinner: two arcs
-      return (
-        <svg
-          x={offset}
-          y={offset}
-          width={iconSize}
-          height={iconSize}
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="white"
-          strokeWidth="2"
-          strokeLinecap="round"
-        >
-          <path d="M8 2a6 6 0 0 1 6 6" />
-          <path d="M8 14a6 6 0 0 1-6-6" />
-        </svg>
-      );
     case "waiting_for_permission":
-      // Alert circle
       return (
         <svg
           x={offset}
@@ -54,7 +53,6 @@ function StatusIcon({ statusText, size }: { statusText: string; size: number }) 
         </svg>
       );
     case "completed":
-      // Check
       return (
         <svg
           x={offset}
@@ -73,7 +71,6 @@ function StatusIcon({ statusText, size }: { statusText: string; size: number }) 
       );
     case "stopped":
     case "idle":
-      // Square (stop)
       return (
         <svg
           x={offset}
@@ -87,7 +84,6 @@ function StatusIcon({ statusText, size }: { statusText: string; size: number }) 
         </svg>
       );
     case "error":
-      // X mark
       return (
         <svg
           x={offset}
@@ -112,12 +108,6 @@ function StatusIcon({ statusText, size }: { statusText: string; size: number }) 
 export function StatusBadge({ status, size = 20 }: StatusBadgeProps) {
   const props = getStatusProps(status);
   const statusText = getStatusText(status);
-  const isAnimated =
-    statusText === "running" ||
-    statusText === "busy" ||
-    statusText === "working" ||
-    statusText === "starting" ||
-    statusText === "stopping";
 
   return (
     <svg
@@ -125,7 +115,7 @@ export function StatusBadge({ status, size = 20 }: StatusBadgeProps) {
       height={size}
       viewBox={`0 0 ${size} ${size}`}
       className="shrink-0"
-      style={isAnimated ? { animation: "spin 2s linear infinite" } : undefined}
+      style={ANIMATED_STATUSES.has(statusText) ? { animation: "spin 2s linear infinite" } : undefined}
     >
       <rect
         width={size}
