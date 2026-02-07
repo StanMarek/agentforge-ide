@@ -1,3 +1,5 @@
 export { FileStatusBadge } from "./FileStatusBadge";
 export { FileItem } from "./FileItem";
+export { ChangeSection } from "./ChangeSection";
 export { CommitForm } from "./CommitForm";
+export { DiffViewer } from "./DiffViewer";
