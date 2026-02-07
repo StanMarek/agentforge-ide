@@ -22,19 +22,19 @@ function WorkingIndicator() {
     <div className="flex gap-3 items-start">
       {/* Claude avatar */}
       <div
-        className="w-[26px] h-[26px] rounded flex items-center justify-center shrink-0"
-        style={{ backgroundColor: "#c9775a" }}
+        className="w-[26px] h-[26px] rounded-[4px] flex items-center justify-center shrink-0 text-[11px]"
+        style={{ backgroundColor: "var(--accent-primary)" }}
       >
-        <span className="text-xs font-semibold text-white">C</span>
+        <span className="font-semibold text-white">C</span>
       </div>
       {/* Working text with animated dots */}
       <div className="flex items-center gap-2 py-2">
         <div className="flex gap-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#c9775a] animate-bounce" style={{ animationDelay: "0ms" }} />
-          <span className="w-1.5 h-1.5 rounded-full bg-[#c9775a] animate-bounce" style={{ animationDelay: "150ms" }} />
-          <span className="w-1.5 h-1.5 rounded-full bg-[#c9775a] animate-bounce" style={{ animationDelay: "300ms" }} />
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-bounce" style={{ animationDelay: "0ms" }} />
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-bounce" style={{ animationDelay: "150ms" }} />
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-bounce" style={{ animationDelay: "300ms" }} />
         </div>
-        <span className="text-xs text-[#606060]">Claude is working...</span>
+        <span className="text-xs text-[var(--text-muted)]">Claude is working...</span>
       </div>
     </div>
   );
@@ -52,7 +52,7 @@ export function MessageList({ messages, isWorking = false }: MessageListProps) {
 
   if (messages.length === 0 && !isWorking) {
     return (
-      <div className="flex-1 flex items-center justify-center text-[#606060]">
+      <div className="flex-1 flex items-center justify-center text-[var(--text-muted)]">
         <p className="text-sm">No messages yet. Agent is starting...</p>
       </div>
     );
@@ -61,7 +61,7 @@ export function MessageList({ messages, isWorking = false }: MessageListProps) {
   return (
     <div
       ref={containerRef}
-      className="flex-1 overflow-y-auto px-4 py-4 space-y-4"
+      className="flex-1 overflow-y-auto px-3.5 py-3.5 flex flex-col gap-3.5"
     >
       {messages.map((message) => (
         <MessageBubble key={message.id} message={message} />

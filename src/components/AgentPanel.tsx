@@ -1,9 +1,10 @@
 /**
- * AgentPanel - Chat interface wrapper with header bar for agent management.
+ * AgentPanel - Agent view wrapper with header bar and view mode toggle.
  *
- * Displays an agent chat panel with a header showing:
+ * Displays an agent with a header showing:
  * - Status indicator (colored dot based on agent status)
  * - Agent name + status label
+ * - View mode toggle (chat/terminal)
  * - Stop button (visible text button when running)
  * - Close button (removes from grid, keeps in sidebar)
  *
@@ -12,8 +13,10 @@
 
 import { useAgentStore } from "../stores/agentStore";
 import { ChatPanel } from "./chat";
-import { getStatusProps, getStatusText, getStatusLabel } from "../utils/agentStatus";
+import { AgentTerminal } from "./AgentTerminal";
+import { getStatusProps, getStatusText, getStatusLabel, isActiveStatus } from "../utils/agentStatus";
 import type { AgentId } from "../types/agent";
+import type { ViewMode } from "../stores/agentStore";
 
 export interface AgentPanelProps {
   /** Agent ID to display */
@@ -25,12 +28,14 @@ export interface AgentPanelProps {
 }
 
 /**
- * Chat panel with header bar for agent management.
+ * Agent view with header bar and chat/terminal toggle.
  */
 export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps) {
   const agent = useAgentStore((state) => state.agents.get(agentId));
   const stopAgent = useAgentStore((state) => state.stopAgent);
   const removeFromVisible = useAgentStore((state) => state.removeFromVisible);
+  const viewMode = useAgentStore((state) => state.agentViewModes.get(agentId) ?? "chat");
+  const setViewMode = useAgentStore((state) => state.setAgentViewMode);
 
   if (!agent) {
     return (
@@ -48,19 +53,24 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
   const statusProps = getStatusProps(agent.status);
   const statusText = getStatusText(agent.status);
   const statusLabel = getStatusLabel(agent.status);
-  const isStoppable = statusText === "running" || statusText === "busy" || statusText === "starting" || statusText === "working";
+  const isStoppable = isActiveStatus(statusText);
 
   const handleStop = async () => {
     try {
       await stopAgent(agentId);
-    } catch {
-      // Error is already set in agentStore.lastError
+    } catch (err) {
+      console.error("[AgentPanel] Failed to stop agent:", err);
     }
   };
 
   const handleClose = () => {
     removeFromVisible(agentId);
     onClose?.();
+  };
+
+  const handleToggleViewMode = () => {
+    const next: ViewMode = viewMode === "chat" ? "terminal" : "chat";
+    setViewMode(agentId, next);
   };
 
   return (
@@ -91,7 +101,15 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
         </div>
 
         {/* Action buttons */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
+          {/* View mode toggle */}
+          <button
+            onClick={handleToggleViewMode}
+            className="px-2 py-1 rounded text-xs text-[#a0a0a0] hover:bg-[#2a2a2a] hover:text-[#e0e0e0] transition-colors"
+            title={viewMode === "chat" ? "Switch to terminal" : "Switch to chat"}
+          >
+            {viewMode === "chat" ? ">_" : "Chat"}
+          </button>
           {/* Stop button - visible text button */}
           {isStoppable && (
             <button
@@ -119,9 +137,13 @@ export function AgentPanel({ agentId, onClose, className = "" }: AgentPanelProps
         </div>
       </div>
 
-      {/* Content - Chat panel */}
+      {/* Content - Chat or Terminal based on view mode */}
       <div className="flex-1 min-h-0">
-        <ChatPanel agentId={agentId} />
+        {viewMode === "chat" ? (
+          <ChatPanel agentId={agentId} />
+        ) : (
+          <AgentTerminal agentId={agentId} />
+        )}
       </div>
     </div>
   );

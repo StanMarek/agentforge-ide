@@ -15,19 +15,19 @@ export interface ToolStyleInfo {
 }
 
 const toolStyles: Record<string, ToolStyleInfo> = {
-  Read: { icon: "R", color: "#5090c0", bgColor: "#242424" },
-  Write: { icon: "W", color: "#5a9a50", bgColor: "#242424" },
-  Edit: { icon: "E", color: "#c0b060", bgColor: "#242424" },
-  Bash: { icon: "\u26A1", color: "#a080b0", bgColor: "#242424" },
-  Grep: { icon: "G", color: "#5090c0", bgColor: "#242424" },
-  Glob: { icon: "F", color: "#5090c0", bgColor: "#242424" },
-  Task: { icon: "T", color: "#c9775a", bgColor: "#242424" },
+  Read: { icon: "R", color: "var(--color-info)", bgColor: "var(--color-info-muted)" },
+  Write: { icon: "W", color: "var(--color-success)", bgColor: "var(--color-success-muted)" },
+  Edit: { icon: "E", color: "var(--color-warning)", bgColor: "var(--color-warning-muted)" },
+  Bash: { icon: "\u26A1", color: "var(--color-purple)", bgColor: "var(--color-purple-muted)" },
+  Grep: { icon: "G", color: "var(--color-info)", bgColor: "var(--color-info-muted)" },
+  Glob: { icon: "F", color: "var(--color-info)", bgColor: "var(--color-info-muted)" },
+  Task: { icon: "T", color: "var(--accent-primary)", bgColor: "var(--accent-primary-muted)" },
 };
 
 const defaultStyle: ToolStyleInfo = {
   icon: "\u2699",
-  color: "#a0a0a0",
-  bgColor: "#242424",
+  color: "var(--text-secondary)",
+  bgColor: "var(--bg-tertiary)",
 };
 
 /** Get style info for a tool by name */
@@ -48,26 +48,26 @@ export function getToolStatusStyle(status: ToolStatus): StatusBadgeStyle {
     case "pending":
       return {
         text: "Pending",
-        color: "#606060",
-        bgColor: "rgba(96, 96, 96, 0.2)",
+        color: "var(--text-muted)",
+        bgColor: "var(--bg-elevated)",
       };
     case "running":
       return {
         text: "Running",
-        color: "#5090c0",
-        bgColor: "rgba(80, 144, 192, 0.2)",
+        color: "var(--color-info)",
+        bgColor: "var(--color-info-muted)",
       };
     case "completed":
       return {
         text: "\u2713 Done",
-        color: "#5a9a50",
-        bgColor: "rgba(90, 154, 80, 0.2)",
+        color: "var(--color-success)",
+        bgColor: "var(--color-success-muted)",
       };
     case "error":
       return {
         text: "Error",
-        color: "#c06060",
-        bgColor: "rgba(192, 96, 96, 0.2)",
+        color: "var(--color-error)",
+        bgColor: "var(--color-error-muted)",
       };
   }
 }

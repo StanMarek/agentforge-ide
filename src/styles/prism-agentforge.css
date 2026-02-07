@@ -1,0 +1,30 @@
+/* Prism.js theme for AgentForge - warm muted palette */
+.token.comment,
+.token.prolog,
+.token.doctype,
+.token.cdata { color: #606060; }
+.token.punctuation { color: #a0a0a0; }
+.token.property,
+.token.tag,
+.token.constant,
+.token.symbol,
+.token.deleted { color: #c06060; }
+.token.boolean,
+.token.number { color: #c9775a; }
+.token.selector,
+.token.attr-name,
+.token.string,
+.token.char,
+.token.builtin,
+.token.inserted { color: #5a9a50; }
+.token.operator,
+.token.entity,
+.token.url { color: #50a0a0; }
+.token.atrule,
+.token.attr-value,
+.token.keyword { color: #5090c0; }
+.token.function,
+.token.class-name { color: #c0b060; }
+.token.regex,
+.token.important,
+.token.variable { color: #a080b0; }

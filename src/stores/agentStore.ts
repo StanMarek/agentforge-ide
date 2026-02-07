@@ -77,6 +77,8 @@ interface AgentState {
   agentViewModes: Map<AgentId, ViewMode>;
   /** Map of agent ID to sent user messages (for chat display) */
   sentMessages: Map<AgentId, { text: string; timestamp: number }[]>;
+  /** Active agent ID for v3 thread view */
+  activeAgentId: AgentId | null;
 }
 
 /** Agent store actions */
@@ -126,8 +128,10 @@ interface AgentActions {
   clearAgentEvents: (agentId: AgentId) => void;
   /** Set view mode for a specific agent */
   setAgentViewMode: (agentId: AgentId, mode: ViewMode) => void;
-  /** Get view mode for a specific agent (defaults to terminal) */
+  /** Get view mode for a specific agent (defaults to chat) */
   getAgentViewMode: (agentId: AgentId) => ViewMode;
+  /** Set active agent for v3 thread view */
+  setActiveAgentId: (agentId: AgentId | null) => void;
   /** Get agents waiting for permission */
   getAgentsWaitingForPermission: () => AgentInfo[];
   /** Get working agents */
@@ -151,6 +155,18 @@ function getSubscribers(agentId: AgentId): Set<(data: Uint8Array) => void> {
   return subs;
 }
 
+function selectFallbackActiveAgent(agents: Map<AgentId, AgentInfo>): AgentId | null {
+  for (const agent of agents.values()) {
+    if (agent.status !== "stopped") {
+      return agent.id;
+    }
+  }
+  for (const agent of agents.values()) {
+    return agent.id;
+  }
+  return null;
+}
+
 export const useAgentStore = create<AgentStore>((set, get) => ({
   // Initial state
   agents: new Map(),
@@ -162,8 +178,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   initializationFailed: false,
   agentEvents: new Map(),
   pendingPermissions: new Map(),
-  agentViewModes: new Map(), // Per-agent view mode, defaults to terminal
+  agentViewModes: new Map(), // Per-agent view mode, defaults to chat
   sentMessages: new Map(),
+  activeAgentId: null,
 
   setupEventListeners: async () => {
     const state = get();
@@ -199,7 +216,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
               name,
               status: "starting",
             });
-            return { agents: newAgents };
+            return { agents: newAgents, activeAgentId: agent_id };
           });
 
           // Initialize output buffer for new agent
@@ -291,7 +308,18 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
               (id) => id !== agent_id
             );
 
-            return { agents: newAgents, visibleAgentIds: newVisibleAgentIds };
+            const activeAgentId =
+              state.activeAgentId === agent_id
+                ? selectFallbackActiveAgent(newAgents)
+                : state.activeAgentId && newAgents.has(state.activeAgentId)
+                  ? state.activeAgentId
+                  : selectFallbackActiveAgent(newAgents);
+
+            return {
+              agents: newAgents,
+              visibleAgentIds: newVisibleAgentIds,
+              activeAgentId,
+            };
           });
         }
       );
@@ -324,7 +352,16 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
               id === old_agent_id ? new_agent_id : id
             );
 
-            return { agents: newAgents, visibleAgentIds: newVisibleAgentIds };
+            const activeAgentId =
+              state.activeAgentId === old_agent_id
+                ? new_agent_id
+                : state.activeAgentId;
+
+            return {
+              agents: newAgents,
+              visibleAgentIds: newVisibleAgentIds,
+              activeAgentId,
+            };
           });
 
           // Initialize output buffer for new agent
@@ -547,7 +584,13 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       for (const agent of agents) {
         agentMap.set(agent.id, agent);
       }
-      set({ agents: agentMap });
+      set((state) => ({
+        agents: agentMap,
+        activeAgentId:
+          state.activeAgentId && agentMap.has(state.activeAgentId)
+            ? state.activeAgentId
+            : selectFallbackActiveAgent(agentMap),
+      }));
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : "Failed to refresh agents";
@@ -649,7 +692,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   },
 
   getAgentViewMode: (agentId) => {
-    return get().agentViewModes.get(agentId) ?? "terminal";
+    return get().agentViewModes.get(agentId) ?? "chat";
+  },
+
+  setActiveAgentId: (agentId) => {
+    set({ activeAgentId: agentId });
   },
 
   getAgentsWaitingForPermission: () => {
@@ -663,7 +710,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     const { agents } = get();
     return Array.from(agents.values()).filter(
       (a) =>
-        a.status === "working" || a.status === "running" || a.status === "busy"
+        a.status === "working" || a.status === "running" || a.status === "busy" || a.status === "starting"
     );
   },
 

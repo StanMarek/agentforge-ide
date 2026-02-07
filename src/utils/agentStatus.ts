@@ -73,3 +73,13 @@ export function getStatusLabel(status: AgentStatus): string {
   const text = getStatusText(status);
   return STATUS_LABELS[text] ?? "Unknown";
 }
+
+/** Check if a status text represents an actively working agent */
+export function isActiveStatus(statusText: string): boolean {
+  return (
+    statusText === "running" ||
+    statusText === "busy" ||
+    statusText === "starting" ||
+    statusText === "working"
+  );
+}
