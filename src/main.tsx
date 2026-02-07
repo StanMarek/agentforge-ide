@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
+import "./styles/prism-agentforge.css";
 import "@xterm/xterm/css/xterm.css";
 
 const rootElement = document.getElementById("root");
