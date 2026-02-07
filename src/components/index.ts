@@ -22,3 +22,15 @@ export {
   PermissionCard,
   QuickResponses,
 } from "./chat";
+
+// Git components
+export {
+  FileStatusBadge,
+  FileItem,
+  ChangeSection,
+  DiffViewer,
+  CommitForm,
+  ChangesTab,
+  WorktreeTab,
+  GitPanel,
+} from "./git";
