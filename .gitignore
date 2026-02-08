@@ -24,8 +24,11 @@ npm-debug.log*
 .env.local
 .env.*.local
 
-# Tauri
-src-tauri/Cargo.lock
+# TypeScript build cache
+tsconfig.tsbuildinfo
+
+# Claude Code local config
+.claude/
 
 # Git worktrees
 .worktrees/
