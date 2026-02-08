@@ -34,7 +34,7 @@ The application follows a standard Tauri setup:
     - **Orchestrator Panel**: A central dashboard to create, monitor, and manage the fleet of agents.
     - **Git Integration UI**: A dedicated panel for source control, showing file status, diffs, commit history, and branch information.
 
-The design mockups (`agentforge-mockup-v2.html`, `agentforge-states.html`, `agentforge-git-components.html`) provide a detailed visual reference for the UI and UX.
+The design mockups (`docs/archive/design/agentforge-mockup-v2.html`, `docs/archive/design/agentforge-states.html`, `docs/archive/design/agentforge-git-components.html`) provide a detailed visual reference for the UI and UX.
 
 ## 2. Building and Running
 
@@ -141,12 +141,12 @@ manager.stop_agent(agent_id)
 - **Rust**: Code should be formatted with `rustfmt` and checked with `clippy`.
 - **TypeScript/React**: Code should be formatted with `prettier` and linted with `eslint`.
 - **UI/UX**: All UI development should adhere to the visual and component states defined in:
-    - `agentforge-mockup-v2.html` (Primary UI Mockup)
-    - `agentforge-states.html` (Component States)
-    - `agentforge-git-components.html` (Git UI Components)
+    - `docs/archive/design/agentforge-mockup-v2.html` (Primary UI Mockup)
+    - `docs/archive/design/agentforge-states.html` (Component States)
+    - `docs/archive/design/agentforge-git-components.html` (Git UI Components)
 
 ## 4. Project Management
 
 - **Tracker**: vibe-kanban MCP (project: `agentic-ide`, id: `e8f629c4-c1bb-46ba-a60c-864690320d99`)
-- **Plan**: `AGENT_ORCHESTRATOR_PHASE1_PLAN.md`
+- **Plan**: `docs/archive/plans/agent-orchestrator-phase1-plan.md`
 - **Tasks**: Use `mcp__vibe_kanban__list_tasks` to see current tickets.
