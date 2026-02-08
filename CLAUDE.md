@@ -152,9 +152,11 @@ agentforge/
 │       └── prism-agentforge.css       # Prism.js syntax highlighting theme
 ├── docs/
 │   ├── claude-json-format.md          # Claude --output-format stream-json documentation
-│   └── json-samples/                  # Captured JSON output samples
-├── MIGRATION_PLAN.md                   # Terminal → Chat architecture migration plan
-├── AGENT_ORCHESTRATOR_PHASE1_PLAN.md   # Original Phase 1 plan
+│   ├── json-samples/                  # Captured JSON output samples
+│   ├── plans/                         # Implementation plans
+│   └── archive/                       # Archived design artifacts & completed plans
+│       ├── design/                    # HTML mockups, SVGs
+│       └── plans/                     # Completed phase plans
 └── package.json
 ```
 
@@ -216,11 +218,15 @@ manager.stop_agent(agent_id)
 
 ## UI Reference Files
 
+Archived in `docs/archive/design/`:
+
 - `agentforge-mockup-v3-chat.html` — V3 chat layout design (primary)
 - `agentforge-mockup-v3-input-state.html` — Permission cards, input states
 - `agentforge-mockup-v2.html` — Legacy terminal grid design
 - `agentforge-states.html` — Component state variations
 - `agentforge-git-components.html` — Git panel design
+- `agentforge-architecture.svg` — Architecture diagram
+- `app-icon.svg` — Application icon
 
 ## Technology Stack
 
@@ -239,8 +245,8 @@ manager.stop_agent(agent_id)
 ## Project Management
 
 - Project tracked in vibe-kanban MCP (project: `agentic-ide`, id: `e8f629c4-c1bb-46ba-a60c-864690320d99`)
-- Migration plan: `MIGRATION_PLAN.md` (Phases 0-3 complete, Phase 4: Git UI next)
-- Original plan: `AGENT_ORCHESTRATOR_PHASE1_PLAN.md`
+- Migration plan: `docs/archive/plans/2026-02-migration-plan.md` (Phases 0-4 complete)
+- Original plan: `docs/archive/plans/agent-orchestrator-phase1-plan.md`
 - JSON format docs: `docs/claude-json-format.md`
 
 ## !IMPORTANT!
